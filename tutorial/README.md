@@ -32,11 +32,8 @@ docker-compose --env-file ../.env -f docker-compose-mysql.yaml up
 curl -i -X POST -H "Accept:application/json" -H  "Content-Type:application/json" http://localhost:8083/connectors/ -d @register-mysql.json
 
 # Consume messages from a Debezium topic
-docker-compose -f docker-compose-mysql.yaml exec kafka /kafka/bin/kafka-console-consumer.sh \
-    --bootstrap-server kafka:9092 \
-    --from-beginning \
-    --property print.key=true \
-    --topic dbserver1.inventory.customers
+docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
+    bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -t dbserver1.inventory.customers | jq .payload"
 
 # Modify records in the database via MySQL client
 docker-compose -f docker-compose-mysql.yaml exec mysql bash -c 'mysql -u $MYSQL_USER -p$MYSQL_PASSWORD inventory'
