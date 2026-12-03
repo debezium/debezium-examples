@@ -6,10 +6,7 @@ import org.apache.kafka.streams.processor.api.ProcessorContext;
 import org.apache.kafka.streams.processor.api.Record;
 import org.apache.kafka.streams.state.KeyValueStore;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 class TransactionAggregator extends ContextualProcessor<String, JsonNode, String, AggregatedTransaction> {
 
@@ -40,10 +37,18 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
                     extractTsMs(value));
         }
 
-        openTransactions.put(txId,
-                "END".equals(status)
-                        ? applyEnd(current, value)
-                        : applyDataEvent(current, value));
+        OpenTransaction updated = "END".equals(status)
+                ? applyEnd(current, value)
+                : applyDataEvent(current, value);
+
+        if (isComplete(updated)) {
+            openTransactions.delete(txId);
+            if (!updated.events().isEmpty()) {
+                context().forward(new Record<>(txId, toAggregatedTransaction(updated), updated.tsMs()));
+            }
+        } else {
+            openTransactions.put(txId, updated);
+        }
     }
 
     private static AggregatedEvent toAggregatedEvent(JsonNode dataEvent) {
@@ -82,6 +87,22 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
                 current.expectedEventCount(),
                 current.dataCollections(),
                 current.tsMs());
+    }
+
+    private static boolean isComplete(OpenTransaction transaction) {
+        return transaction.expectedEventCount() != null
+                && transaction.events().size() == transaction.expectedEventCount();
+    }
+
+    private static AggregatedTransaction toAggregatedTransaction(OpenTransaction transaction) {
+        List<AggregatedEvent> orderedEvents = new ArrayList<>(new TreeMap<>(transaction.events()).values());
+
+        return new AggregatedTransaction(AggregatedTransactionStatus.COMPLETE,
+                transaction.tsMs(),
+                transaction.expectedEventCount(),
+                transaction.events().size(),
+                transaction.dataCollections(),
+                orderedEvents);
     }
 
     private static long extractTsMs(JsonNode message) {
