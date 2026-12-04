@@ -75,7 +75,6 @@ class TransactionAggregatorTopologyTest {
 
         assertEquals(1, aggregatedOutput.getQueueSize());
 
-
         TestRecord<String, String> record = aggregatedOutput.readRecord();
 
         JsonNode value = new ObjectMapper().readTree(record.value());
@@ -84,28 +83,22 @@ class TransactionAggregatorTopologyTest {
         assertEquals(1793392029458L, record.timestamp());
         assertEquals("COMPLETE", value.path("status").asText());
         assertEquals(1793392029458L, value.path("ts_ms").asLong());
-
-
         assertEquals(3L, value.path("expected_event_count").asLong());
         assertEquals(3L, value.path("received_event_count").asLong());
 
-        assertEquals(2, value.path("data_collections").size());
         JsonNode dataCollectionItems = value.path("data_collections");
-
+        assertEquals(2, dataCollectionItems.size());
         assertEquals("inventory.customers", dataCollectionItems.path(0).path("data_collection").asText());
         assertEquals(1L, dataCollectionItems.path(0).path("event_count").asLong());
         assertEquals("inventory.orders", dataCollectionItems.path(1).path("data_collection").asText());
         assertEquals(2L, dataCollectionItems.path(1).path("event_count").asLong());
 
-        assertEquals(3, value.path("events").size());
         JsonNode events = value.path("events");
-
+        assertEquals(3, events.size());
         assertEquals("u", events.path(0).path("op").asText());
         assertEquals("inventory.customers", events.path(0).path("table").asText());
-
         assertEquals("c", events.path(1).path("op").asText());
         assertEquals("inventory.orders", events.path(1).path("table").asText());
-
         assertEquals("c", events.path(2).path("op").asText());
         assertEquals("inventory.orders", events.path(2).path("table").asText());
     }
