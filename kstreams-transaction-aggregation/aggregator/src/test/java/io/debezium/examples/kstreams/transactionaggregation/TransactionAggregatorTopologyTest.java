@@ -1,10 +1,14 @@
 package io.debezium.examples.kstreams.transactionaggregation;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.json.Json;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.apache.kafka.streams.TestInputTopic;
 import org.apache.kafka.streams.TestOutputTopic;
 import org.apache.kafka.streams.TopologyTestDriver;
+import org.apache.kafka.streams.test.TestRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -13,10 +17,12 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 class TransactionAggregatorTopologyTest {
@@ -68,6 +74,40 @@ class TransactionAggregatorTopologyTest {
         transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
 
         assertEquals(1, aggregatedOutput.getQueueSize());
+
+
+        TestRecord<String, String> record = aggregatedOutput.readRecord();
+
+        JsonNode value = new ObjectMapper().readTree(record.value());
+
+        assertEquals("796", record.key());
+        assertEquals(1793392029458L, record.timestamp());
+        assertEquals("COMPLETE", value.path("status").asText());
+        assertEquals(1793392029458L, value.path("ts_ms").asLong());
+
+
+        assertEquals(3L, value.path("expected_event_count").asLong());
+        assertEquals(3L, value.path("received_event_count").asLong());
+
+        assertEquals(2, value.path("data_collections").size());
+        JsonNode dataCollectionItems = value.path("data_collections");
+
+        assertEquals("inventory.customers", dataCollectionItems.path(0).path("data_collection").asText());
+        assertEquals(1L, dataCollectionItems.path(0).path("event_count").asLong());
+        assertEquals("inventory.orders", dataCollectionItems.path(1).path("data_collection").asText());
+        assertEquals(2L, dataCollectionItems.path(1).path("event_count").asLong());
+
+        assertEquals(3, value.path("events").size());
+        JsonNode events = value.path("events");
+
+        assertEquals("u", events.path(0).path("op").asText());
+        assertEquals("inventory.customers", events.path(0).path("table").asText());
+
+        assertEquals("c", events.path(1).path("op").asText());
+        assertEquals("inventory.orders", events.path(1).path("table").asText());
+
+        assertEquals("c", events.path(2).path("op").asText());
+        assertEquals("inventory.orders", events.path(2).path("table").asText());
     }
 
     @Test
