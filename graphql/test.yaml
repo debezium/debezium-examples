@@ -1,0 +1,79 @@
+name: graphql
+description: Tests Debezium MySQL CDC with Kafka and Thorntail GraphQL subscriptions
+env_file: ../.env
+
+steps:
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Build event-source application
+    type: local_exec
+    command: mvn clean package -f event-source/pom.xml -DskipTests
+
+  - name: Build graphql aggregator application
+    type: local_exec
+    command: mvn clean package -f aggregator/pom.xml -DskipTests
+
+  - name: Build docker images
+    type: docker_compose_build
+    services:
+      - mysql
+      - event-source
+      - graphql
+
+  - name: Start services
+    type: docker_compose_up
+    detach: true
+
+  - name: Wait for Kafka Connect to be ready
+    type: http_wait
+    url: http://localhost:8083/connectors
+    expected_status: 200
+    timeout_seconds: 180
+
+  - name: Wait for Thorntail GraphQL server to be ready
+    type: wait_for_log
+    service: graphql
+    expected_content: Thorntail is Ready
+    timeout_seconds: 120
+
+  - name: Deploy Debezium MySQL source connector
+    type: http_post
+    url: http://localhost:8083/connectors
+    body_file: mysql-source.json
+    expected_status:
+      - 200
+      - 201
+
+  - name: Wait for MySQL connector to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/mysql-source/status
+    expected_json_path: connector.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Wait for MySQL connector task to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/mysql-source/status
+    expected_json_path: tasks.0.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Verify orders CDC topic receives events
+    type: kafka_consume
+    topic: dbserver1.inventory.orders
+    expected_content:
+      - quantity
+    timeout_seconds: 60
+
+  - name: Verify GraphiQL UI endpoint is accessible
+    type: http_wait
+    url: http://localhost:8079/graphiql
+    expected_status: 200
+    timeout_seconds: 30
+
+cleanup:
+  - name: Shut down containers
+    type: docker_compose_down
+    volumes: true
