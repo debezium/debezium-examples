@@ -1,0 +1,132 @@
+name: cqrs
+description: Tests CQRS pattern with Debezium PostgreSQL source, JDBC MySQL sink, and Quarkus microservices
+env_file: ../.env
+compose_file: docker-compose-mysql.yaml
+
+steps:
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Build poll-service
+    type: local_exec
+    command: mvn clean package -f poll-service/pom.xml -DskipTests
+
+  - name: Build poll-results-service with mysql profile
+    type: local_exec
+    command: mvn clean package -Dquarkus.profile=mysql -f poll-results-service/pom.xml -DskipTests
+
+  - name: Build docker images
+    type: docker_compose_build
+    services:
+      - connect
+      - mysql
+      - writer
+      - reader
+
+  - name: Start services
+    type: docker_compose_up
+    detach: true
+
+  - name: Wait for Kafka Connect to be ready
+    type: http_wait
+    url: http://localhost:8083/connectors
+    expected_status: 200
+    timeout_seconds: 180
+
+  - name: Wait for poll-service (writer) to be ready
+    type: http_wait
+    url: http://localhost:8080/poll
+    expected_status: 200
+    timeout_seconds: 90
+
+  - name: Wait for poll-results-service (reader) to be ready
+    type: http_wait
+    url: http://localhost:8081/results
+    expected_status:
+      - 200
+      - 204
+    timeout_seconds: 90
+
+  - name: Deploy Debezium PostgreSQL source connector
+    type: http_post
+    url: http://localhost:8083/connectors
+    body_file: postgres-source.json
+    expected_status:
+      - 200
+      - 201
+
+  - name: Wait for source connector to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/postgres-source/status
+    expected_json_path: connector.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Wait for source connector task to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/postgres-source/status
+    expected_json_path: tasks.0.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Deploy Debezium JDBC MySQL sink connector
+    type: http_post
+    url: http://localhost:8083/connectors
+    body_file: mysql-sink.json
+    expected_status:
+      - 200
+      - 201
+
+  - name: Wait for sink connector to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/mysql-sink/status
+    expected_json_path: connector.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Wait for sink connector task to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/mysql-sink/status
+    expected_json_path: tasks.0.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Create a new poll via poll-service
+    type: http_post
+    url: http://localhost:8080/poll
+    body:
+      question: "Which Java framework is better?"
+      options:
+        - pollOption: "Spring Boot"
+        - pollOption: "Quarkus"
+        - pollOption: "Micronaut"
+    expected_status:
+      - 200
+      - 201
+
+  - name: Cast first vote for option 2
+    type: http_post
+    url: http://localhost:8080/poll/1/vote/2
+    expected_status:
+      - 200
+      - 201
+
+  - name: Cast second vote for option 2
+    type: http_post
+    url: http://localhost:8080/poll/1/vote/2
+    expected_status:
+      - 200
+      - 201
+
+  - name: Verify poll results replicated to MySQL via reader service
+    type: http_wait
+    url: http://localhost:8081/results/1
+    expected_json_path: 0.votes
+    expected_value: 2
+    timeout_seconds: 60
+
+cleanup:
+  - name: Shut down containers
+    type: docker_compose_down
+    volumes: true

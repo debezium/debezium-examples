@@ -19,10 +19,13 @@ services:
         DEBEZIUM_VERSION: ${DEBEZIUM_VERSION}
     ports:
      - 8083:8083
-    links:
-     - kafka
-     - postgres
-     - mysql
+    depends_on:
+      kafka:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
     environment:
      - BOOTSTRAP_SERVERS=kafka:9092
      - GROUP_ID=1
@@ -31,19 +34,24 @@ services:
      - STATUS_STORAGE_TOPIC=my_connect_statuses
   postgres:
     image: quay.io/debezium/example-postgres:${DEBEZIUM_VERSION}
-    ports:
-     - 5432:5432
+    expose:
+     - 5432
     environment:
      - POSTGRES_USER=postgres
      - POSTGRES_PASSWORD=postgres
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
   mysql:
     image: debezium/mysql:${DEBEZIUM_VERSION}
     build:
       context: ./mysql
       args:
         DEBEZIUM_VERSION: ${DEBEZIUM_VERSION}
-    ports:
-     - 3306:3306
+    expose:
+     - 3306
     environment:
      - MYSQL_ROOT_PASSWORD=debezium
      - MYSQL_USER=mysqluser
@@ -51,7 +59,7 @@ services:
     healthcheck:
       test: ["CMD", "mysqladmin" ,"ping", "-h", "localhost"]
       timeout: 5s
-      retries: 5
+      retries: 10
   writer:
     image: debezium/cqrs-writer:${DEBEZIUM_VERSION}
     build:
@@ -61,10 +69,9 @@ services:
      - 8080:8080
     environment:
      - WRITE_DB_HOST=postgres
-    links:
-     - postgres
     depends_on:
-     - postgres
+      postgres:
+        condition: service_healthy
   reader:
     image: debezium/cqrs-reader:${DEBEZIUM_VERSION}
     build:
@@ -74,8 +81,6 @@ services:
      - 8081:8081
     environment:
      - READER_DB_HOST=mysql
-    links:
-     - mysql
     depends_on:
       mysql:
         condition: service_healthy
