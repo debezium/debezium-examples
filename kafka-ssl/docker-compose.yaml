@@ -1,18 +1,13 @@
 services:
-  zookeeper:
-    image: quay.io/debezium/zookeeper:${DEBEZIUM_VERSION}
-    ports:
-     - "2181:2181"
-     - "2888:2888"
-     - "3888:3888"
   kafka:
     image: quay.io/debezium/kafka:${DEBEZIUM_VERSION}
     ports:
      - "9092:9092"
-    depends_on:
-     - zookeeper
     environment:
-     - ZOOKEEPER_CONNECT=zookeeper:2181
+     - CLUSTER_ID=oh-sxaDRTcyAr6pFRbXyzA
+     - NODE_ID=1
+     - NODE_ROLE=combined
+     - KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9094
      - KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=BROKER:PLAINTEXT,SSL:SSL,CONTROLLER:PLAINTEXT
      - KAFKA_LISTENERS=BROKER://0.0.0.0:9093,SSL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9094
      - KAFKA_ADVERTISED_LISTENERS=SSL://localhost:9092,BROKER://localhost:9093
@@ -28,14 +23,17 @@ services:
   postgres:
     image: quay.io/debezium/example-postgres:${DEBEZIUM_VERSION}
     ports:
-     - "5432:5432"
+     - "15432:5432"
     environment:
      - POSTGRES_USER=postgres
      - POSTGRES_PASSWORD=postgres
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
   connect:
     image: quay.io/debezium/connect:${DEBEZIUM_VERSION}
-    ports:
-      - "8083:8083"
     environment:
       - BOOTSTRAP_SERVERS=localhost:9092
       - GROUP_ID=1
@@ -70,5 +68,7 @@ services:
     volumes:
       - ./resources:/opt/config/ssl:z
     depends_on:
-      - kafka
-      - postgres
+      kafka:
+        condition: service_started
+      postgres:
+        condition: service_healthy
