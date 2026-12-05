@@ -1,0 +1,64 @@
+name: apache-beam
+description: Tests DebeziumIO Apache Beam DirectRunner pipeline streaming MySQL changes into BigQuery emulator
+env_file: ../.env
+
+steps:
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Compile Apache Beam pipeline
+    type: local_exec
+    command: mvn compile -DskipTests -B
+
+  - name: Build bigquery-ui image
+    type: docker_compose_build
+    services:
+      - bigquery-ui
+
+  - name: Start MySQL, BigQuery emulator, and BigQuery UI
+    type: docker_compose_up
+    detach: true
+
+  - name: Wait for MySQL to be ready
+    type: docker_compose_exec
+    service: mysql
+    command: bash -c "until mysqladmin ping -h localhost -uroot -pdebezium --silent; do sleep 1; done"
+
+  - name: Wait for BigQuery UI to be ready
+    type: http_wait
+    url: http://localhost:8000/
+    expected_status: 200
+    timeout_seconds: 60
+
+  - name: Run MySQLToBigQuery Beam pipeline in background
+    type: local_exec
+    command: >
+      mvn exec:java
+      -Dexec.mainClass=io.debezium.examples.apache.beam.MySQLToBigQuery
+      -Dexec.args="--runner=DirectRunner --project=my-project --dataset=my-dataset --bigQueryEndpoint=http://localhost:9050 --credentialFactoryClass=org.apache.beam.sdk.extensions.gcp.auth.NoopCredentialFactory"
+      > beam.log 2>&1 &
+
+  - name: Verify snapshot customer records appear in BigQuery UI
+    type: local_exec
+    command: >
+      bash -c 'for i in $(seq 1 45); do if curl -sf http://localhost:8000/ | grep -q Sally; then echo "Found Sally in BigQuery UI"; exit 0; fi; sleep 2; done; cat beam.log || true; exit 1'
+    expected_content:
+      - Found Sally in BigQuery UI
+
+  - name: Stop MySQLToBigQuery background process
+    type: local_exec
+    command: pkill -f "[M]ySQLToBigQuery" || true
+
+cleanup:
+  - name: Stop MySQLToBigQuery background process
+    type: local_exec
+    command: pkill -f "[M]ySQLToBigQuery" || true
+
+  - name: Remove beam.log
+    type: local_exec
+    command: rm -f beam.log
+
+  - name: Shut down containers
+    type: docker_compose_down
+    volumes: true
