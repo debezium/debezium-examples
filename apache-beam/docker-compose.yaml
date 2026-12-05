@@ -9,6 +9,11 @@ services:
       - MYSQL_ROOT_PASSWORD=debezium
       - MYSQL_USER=mysqluser
       - MYSQL_PASSWORD=mysqlpw
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-pdebezium"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
 
   bigquery:
     image: ghcr.io/goccy/bigquery-emulator:latest
