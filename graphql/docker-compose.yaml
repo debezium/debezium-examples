@@ -11,46 +11,50 @@ services:
       - KAFKA_CONTROLLER_QUORUM_VOTERS=1@kafka:9093
       - KAFKA_LISTENERS=PLAINTEXT://kafka:9092,CONTROLLER://kafka:9093
       - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092
-      # For local debugging of Main
-      # - ADVERTISED_HOST_NAME=192.168.1.3
 
   mysql:
     image: quay.io/debezium/example-mysql:${DEBEZIUM_VERSION}
     build:
       context: example-db
-    ports:
-     - 3306:3306
+      args:
+        DEBEZIUM_VERSION: ${DEBEZIUM_VERSION}
+    expose:
+      - 3306
     healthcheck:
-      test: "/usr/bin/mysql --user=root --password=debezium --execute \"SELECT 1;\""
+      test: ["CMD", "mysqladmin", "ping", "--protocol=TCP", "-h", "127.0.0.1", "-uroot", "-pdebezium"]
       interval: 2s
       timeout: 20s
-      retries: 10
+      retries: 25
     environment:
-     - MYSQL_ROOT_PASSWORD=debezium
-     - MYSQL_USER=mysqluser
-     - MYSQL_PASSWORD=mysqlpw
+      - MYSQL_ROOT_PASSWORD=debezium
+      - MYSQL_USER=mysqluser
+      - MYSQL_PASSWORD=mysqlpw
 
   connect:
     image: quay.io/debezium/connect:${DEBEZIUM_VERSION}
     ports:
-     - 8083:8083
+      - 8083:8083
     depends_on:
-     - kafka
-     - mysql
+      kafka:
+        condition: service_started
+      mysql:
+        condition: service_healthy
     environment:
-     - BOOTSTRAP_SERVERS=kafka:9092
-     - GROUP_ID=1
-     - CONFIG_STORAGE_TOPIC=my_source_connect_configs
-     - OFFSET_STORAGE_TOPIC=my_source_connect_offsets
-     - CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE=false
-     - CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE=false
+      - BOOTSTRAP_SERVERS=kafka:9092
+      - GROUP_ID=1
+      - CONFIG_STORAGE_TOPIC=my_source_connect_configs
+      - OFFSET_STORAGE_TOPIC=my_source_connect_offsets
+      - STATUS_STORAGE_TOPIC=my_source_connect_statuses
+      - CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE=false
+      - CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE=false
 
   event-source:
     image: debezium/graphql-event-source:${DEBEZIUM_VERSION}
     build:
       context: event-source
+    restart: on-failure
     environment:
-     - JAVA_MAIN_CLASS=io.debezium.examples.graphql.eventsource.Main
+      - JAVA_MAIN_CLASS=io.debezium.examples.graphql.eventsource.Main
     depends_on:
       mysql:
         condition: service_healthy
@@ -60,14 +64,16 @@ services:
     build:
       context: aggregator
     ports:
-     - 8079:8079
+      - 8079:8079
     environment:
-     - JAVA_OPTIONS=-Dswarm.http.port=8079
-     - KAFKA_SERVICE_HOST=kafka
-     - KAFKA_SERVICE_PORT=9092
+      - JAVA_OPTIONS=-Dswarm.http.port=8079
+      - KAFKA_SERVICE_HOST=kafka
+      - KAFKA_SERVICE_PORT=9092
     depends_on:
-     - kafka
-     - connect
+      kafka:
+        condition: service_started
+      connect:
+        condition: service_started
     command: >
       /bin/bash -c "
         java -jar /deployments/demo-thorntail.jar -Djava.net.preferIPv4Stack=true -Dswarm.http.port=8079
