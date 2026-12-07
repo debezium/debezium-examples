@@ -29,6 +29,7 @@ class TransactionAggregatorTopologyTest {
     private static final String CUSTOMERS_TOPIC = "dbserver1.inventory.customers";
     private static final String ORDERS_TOPIC = "dbserver1.inventory.orders";
     private static final String TRANSACTION_796_DIR = "/transaction-796/";
+    private static final String TRANSACTION_795_DIR = "/transaction-795/";
 
     private TopologyTestDriver driver;
     private TestInputTopic<String, String> transactionInput;
@@ -131,8 +132,32 @@ class TransactionAggregatorTopologyTest {
 
     @Test
     @DisplayName("Aggregates two interleaved transactions separately")
-    void shouldAggregateInterleavedTransactions() {
-        fail("Not implemented yet");
+    void shouldAggregateInterleavedTransactions() throws IOException {
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "01-begin.json"));
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "02-customers-update.json"));
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "02-customers-update.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "03-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "03-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "04-end.json"));
+
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        TestRecord<String, String> record = aggregatedOutput.readRecord();
+
+        JsonNode value = new ObjectMapper().readTree(record.value());
+
+        assertEquals("795", record.key());
+        assertEquals(1796671811570L, value.path("ts_ms").asLong());
+        assertEquals(2L, value.path("received_event_count").asLong());
+        assertEquals("COMPLETE", value.path("status").asText());
+
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "04-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
+
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        assertCompleteTransaction796(aggregatedOutput.readRecord());
     }
 
     @Test
