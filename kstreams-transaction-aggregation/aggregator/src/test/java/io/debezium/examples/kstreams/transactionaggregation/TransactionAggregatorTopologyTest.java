@@ -20,7 +20,6 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.fail;
 
 class TransactionAggregatorTopologyTest {
     private static final String INPUT_PATTERN = "dbserver1\\.(transaction|inventory\\..*)";
@@ -219,8 +218,19 @@ class TransactionAggregatorTopologyTest {
 
     @Test
     @DisplayName("Ignores a snapshot event that arrives among the events of a transaction")
-    void shouldIgnoreSnapshotEventAmongTransactionEvents() {
-        fail("Not implemented yet");
+    void shouldIgnoreSnapshotEventAmongTransactionEvents() throws IOException {
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "02-customers-update.json"));
+        customersInput.pipeInput(readFixtureFromResource(SNAPSHOT_DIR + "customers-read.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "03-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "04-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
+
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        TestRecord<String, String> record = aggregatedOutput.readRecord();
+
+        assertCompleteTransaction796(record);
     }
 
     private static String readFixtureFromResource(String filePath) throws IOException {
@@ -255,8 +265,7 @@ class TransactionAggregatorTopologyTest {
         assertEquals("inventory.orders", events.path(1).path("table").asText());
         assertEquals("c", events.path(2).path("op").asText());
         assertEquals("inventory.orders", events.path(2).path("table").asText());
-        assertEquals(10007L,value.path("events").path(1).path("after").path("id").asLong());
-        assertEquals(10008L,value.path("events").path(2).path("after").path("id").asLong());
-
+        assertEquals(10007L, events.path(1).path("after").path("id").asLong());
+        assertEquals(10008L, events.path(2).path("after").path("id").asLong());
     }
 }
