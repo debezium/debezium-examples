@@ -6,11 +6,13 @@ on:
       - 'end-to-end-demo/**'
       - '.github/workflows/end-to-end-demo-workflow.yml'
       - 'pom.xml'
+      - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'end-to-end-demo/**'
       - '.github/workflows/end-to-end-demo-workflow.yml'
       - 'pom.xml'
+      - 'scripts/run-example-test.py'
       - '.env'
 
 jobs:
@@ -32,7 +34,13 @@ jobs:
             ${{ runner.os }}-maven-
       - name: Check changes in [end-to-end-demo] (hiking demo) example
         run: cd end-to-end-demo && mvn clean package -f debezium-hiking-demo/pom.xml -B -Dorg.slf4j.simpleLogger.log.org.apache.maven.cli.transfer.Slf4jMavenTransferListener=warn -Dmaven.wagon.http.pool=false -Dmaven.wagon.httpconnectionManager.ttlSeconds=120
-      - name: Check changes in [end-to-end-demo] (thorntail demo) example
-        run: cd end-to-end-demo && mvn clean package -f debezium-thorntail-demo/pom.xml -B -Dorg.slf4j.simpleLogger.log.org.apache.maven.cli.transfer.Slf4jMavenTransferListener=warn -Dmaven.wagon.http.pool=false -Dmaven.wagon.httpconnectionManager.ttlSeconds=120
-      - name: Check changes in [end-to-end-demo] (vert.x demo) example
+      - name: Check changes in [end-to-end-demo] (vertx demo) example
         run: cd end-to-end-demo && mvn clean package -f debezium-vertx-demo/pom.xml -B -Dorg.slf4j.simpleLogger.log.org.apache.maven.cli.transfer.Slf4jMavenTransferListener=warn -Dmaven.wagon.http.pool=false -Dmaven.wagon.httpconnectionManager.ttlSeconds=120
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Python dependencies
+        run: pip install pyyaml requests
+      - name: Run end-to-end-demo test
+        run: python scripts/run-example-test.py end-to-end-demo
