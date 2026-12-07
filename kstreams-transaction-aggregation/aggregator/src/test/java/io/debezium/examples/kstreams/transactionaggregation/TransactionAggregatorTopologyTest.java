@@ -32,7 +32,6 @@ class TransactionAggregatorTopologyTest {
     private static final String TRANSACTION_795_DIR = "/transaction-795/";
     private static final String TRANSACTION_797_DIR = "/transaction-797/";
     private static final String TRANSACTION_798_DIR = "/transaction-798/";
-
     private static final String SNAPSHOT_DIR = "/snapshot/";
 
     private TopologyTestDriver driver;
@@ -186,7 +185,7 @@ class TransactionAggregatorTopologyTest {
     void shouldSkipTombstone() throws IOException {
         transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_798_DIR + "01-begin.json"));
         ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_798_DIR + "02-orders-delete.json"));
-        ordersInput.pipeInput((String)null);
+        ordersInput.pipeInput((String) null);
         transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_798_DIR + "03-end.json"));
 
         assertEquals(1, aggregatedOutput.getQueueSize());
@@ -204,8 +203,18 @@ class TransactionAggregatorTopologyTest {
 
     @Test
     @DisplayName("Orders the events by total_order when they arrive out of order")
-    void shouldOrderEventsByTotalOrderWhenTheyArriveOutOfOrder() {
-        fail("Not implemented yet");
+    void shouldOrderEventsByTotalOrderWhenTheyArriveOutOfOrder() throws IOException {
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "02-customers-update.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "04-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "03-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
+
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        TestRecord<String, String> record = aggregatedOutput.readRecord();
+
+        assertCompleteTransaction796(record);
     }
 
     @Test
@@ -246,5 +255,8 @@ class TransactionAggregatorTopologyTest {
         assertEquals("inventory.orders", events.path(1).path("table").asText());
         assertEquals("c", events.path(2).path("op").asText());
         assertEquals("inventory.orders", events.path(2).path("table").asText());
+        assertEquals(10007L,value.path("events").path(1).path("after").path("id").asLong());
+        assertEquals(10008L,value.path("events").path(2).path("after").path("id").asLong());
+
     }
 }
