@@ -79,34 +79,26 @@ class TransactionAggregatorTopologyTest {
 
         JsonNode value = new ObjectMapper().readTree(record.value());
 
-        assertEquals("796", record.key());
-        assertEquals(1793392029458L, record.timestamp());
-        assertEquals("COMPLETE", value.path("status").asText());
-        assertEquals(1793392029458L, value.path("ts_ms").asLong());
-        assertEquals(3L, value.path("expected_event_count").asLong());
-        assertEquals(3L, value.path("received_event_count").asLong());
-
-        JsonNode dataCollectionItems = value.path("data_collections");
-        assertEquals(2, dataCollectionItems.size());
-        assertEquals("inventory.customers", dataCollectionItems.path(0).path("data_collection").asText());
-        assertEquals(1L, dataCollectionItems.path(0).path("event_count").asLong());
-        assertEquals("inventory.orders", dataCollectionItems.path(1).path("data_collection").asText());
-        assertEquals(2L, dataCollectionItems.path(1).path("event_count").asLong());
-
-        JsonNode events = value.path("events");
-        assertEquals(3, events.size());
-        assertEquals("u", events.path(0).path("op").asText());
-        assertEquals("inventory.customers", events.path(0).path("table").asText());
-        assertEquals("c", events.path(1).path("op").asText());
-        assertEquals("inventory.orders", events.path(1).path("table").asText());
-        assertEquals("c", events.path(2).path("op").asText());
-        assertEquals("inventory.orders", events.path(2).path("table").asText());
+        assertCompleteTransaction796(record);
     }
 
     @Test
     @DisplayName("Waits for the last event when END arrives before it")
-    void shouldWaitForLastEventWhenEndArrivesFirst() {
-        fail("Not implemented yet");
+    void shouldWaitForLastEventWhenEndArrivesFirst() throws IOException {
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "02-customers-update.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "03-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
+
+        assertEquals(0, aggregatedOutput.getQueueSize());
+
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "04-orders-insert.json"));
+
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        TestRecord<String, String> record = aggregatedOutput.readRecord();
+
+        assertCompleteTransaction796(record);
     }
 
     @Test
@@ -145,10 +137,44 @@ class TransactionAggregatorTopologyTest {
         fail("Not implemented yet");
     }
 
+    @Test
+    @DisplayName("Orders the events by total_order when they arrive out of order")
+    void shouldOrderEventsByTotalOrderWhenTheyArriveOutOfOrder() {
+        fail("Not implemented yet");
+    }
+
     private static String readFixtureFromResource(String filePath) throws IOException {
         try (InputStream inputStream = TransactionAggregatorTopologyTest.class.getResourceAsStream(filePath)) {
             return new String(Objects.requireNonNull(inputStream, "Fixture " + filePath + " not found.")
                     .readAllBytes(), StandardCharsets.UTF_8);
         }
     }
+
+    private static void assertCompleteTransaction796(TestRecord<String, String> record) throws IOException {
+        JsonNode value = new ObjectMapper().readTree(record.value());
+
+        assertEquals("796", record.key());
+        assertEquals(1793392029458L, record.timestamp());
+        assertEquals("COMPLETE", value.path("status").asText());
+        assertEquals(1793392029458L, value.path("ts_ms").asLong());
+        assertEquals(3L, value.path("expected_event_count").asLong());
+        assertEquals(3L, value.path("received_event_count").asLong());
+
+        JsonNode dataCollectionItems = value.path("data_collections");
+        assertEquals(2, dataCollectionItems.size());
+        assertEquals("inventory.customers", dataCollectionItems.path(0).path("data_collection").asText());
+        assertEquals(1L, dataCollectionItems.path(0).path("event_count").asLong());
+        assertEquals("inventory.orders", dataCollectionItems.path(1).path("data_collection").asText());
+        assertEquals(2L, dataCollectionItems.path(1).path("event_count").asLong());
+
+        JsonNode events = value.path("events");
+        assertEquals(3, events.size());
+        assertEquals("u", events.path(0).path("op").asText());
+        assertEquals("inventory.customers", events.path(0).path("table").asText());
+        assertEquals("c", events.path(1).path("op").asText());
+        assertEquals("inventory.orders", events.path(1).path("table").asText());
+        assertEquals("c", events.path(2).path("op").asText());
+        assertEquals("inventory.orders", events.path(2).path("table").asText());
+    }
+
 }
