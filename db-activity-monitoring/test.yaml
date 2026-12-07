@@ -1,0 +1,91 @@
+name: db-activity-monitoring
+description: Tests Debezium PostgreSQL advanced activity metrics exported to Prometheus and Grafana alongside Quarkus order-service
+env_file: ../.env
+compose_file: docker-compose.yml
+
+steps:
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Build order-service application
+    type: local_exec
+    command: mvn clean package -f order-service/pom.xml -DskipTests -B
+
+  - name: Build docker images
+    type: docker_compose_build
+    services:
+      - order-service
+      - connect
+      - prometheus
+      - grafana
+
+  - name: Start all services
+    type: docker_compose_up
+    detach: true
+
+  - name: Wait for order-service metrics endpoint to be ready
+    type: http_wait
+    url: http://localhost:8080/metrics
+    expected_status: 200
+    timeout_seconds: 90
+
+  - name: Wait for Kafka Connect REST API to be ready
+    type: http_wait
+    url: http://localhost:8083/connectors
+    expected_status: 200
+    timeout_seconds: 180
+
+  - name: Wait for Grafana health endpoint to be ready
+    type: http_wait
+    url: http://localhost:3000/api/health
+    expected_status: 200
+    timeout_seconds: 90
+
+  - name: Deploy PostgreSQL activity monitoring connector
+    type: http_post
+    url: http://localhost:8083/connectors
+    body_file: postgres-activity-monitoring.json
+    expected_status:
+      - 200
+      - 201
+
+  - name: Wait for connector to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/inventory-connector/status
+    expected_json_path: connector.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Wait for connector task to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/inventory-connector/status
+    expected_json_path: tasks.0.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Verify orders CDC topic receives events from order-service
+    type: kafka_consume
+    topic: monitoring.inventory.orders
+    expected_content:
+      - order_date
+    timeout_seconds: 60
+
+  - name: Verify Prometheus targets endpoint returns active targets
+    type: http_wait
+    url: http://localhost:9090/api/v1/targets
+    expected_json_path: status
+    expected_value: success
+    timeout_seconds: 60
+
+  - name: Verify Debezium connector metrics scraped by Prometheus
+    type: http_wait
+    url: http://localhost:9090/api/v1/query?query=debezium_metrics_Connected
+    expected_json_path: data.result.0.value.1
+    expected_value: "1"
+    timeout_seconds: 60
+
+cleanup:
+  - name: Shut down containers
+    type: docker_compose_down
+    volumes: true
