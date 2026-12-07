@@ -14,8 +14,13 @@ services:
 
   mysql:
     image: quay.io/debezium/example-mysql:${DEBEZIUM_VERSION}
-    ports:
-     - 3306:3306
+    expose:
+     - 3306
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "--protocol=TCP", "-h", "127.0.0.1", "-uroot", "-pdebezium"]
+      interval: 2s
+      timeout: 20s
+      retries: 25
     environment:
      - MYSQL_ROOT_PASSWORD=debezium
      - MYSQL_USER=mysqluser
@@ -26,16 +31,19 @@ services:
     ports:
      - 8083:8083
     depends_on:
-     - kafka
-     - mysql
+      kafka:
+        condition: service_started
+      mysql:
+        condition: service_healthy
     environment:
      - BOOTSTRAP_SERVERS=kafka:9092
      - GROUP_ID=1
      - CONFIG_STORAGE_TOPIC=my_connect_configs
      - OFFSET_STORAGE_TOPIC=my_connect_offsets
-     
+     - STATUS_STORAGE_TOPIC=my_connect_statuses
+
   ksql-server:
-    image: confluentinc/cp-ksql-server:5.4.10
+    image: confluentinc/cp-ksqldb-server:7.7.1
     hostname: ksql-server
     depends_on:
       - kafka
@@ -51,7 +59,7 @@ services:
       - KSQL_CACHE_MAX_BYTES_BUFFERING=0
 
   ksql-cli:
-    image: confluentinc/cp-ksql-cli:5.4.10
+    image: confluentinc/cp-ksqldb-cli:7.7.1
     depends_on:
       - kafka
       - connect
