@@ -30,6 +30,7 @@ class TransactionAggregatorTopologyTest {
     private static final String ORDERS_TOPIC = "dbserver1.inventory.orders";
     private static final String TRANSACTION_796_DIR = "/transaction-796/";
     private static final String TRANSACTION_795_DIR = "/transaction-795/";
+    private static final String SNAPSHOT_DIR = "/snapshot/";
 
     private TopologyTestDriver driver;
     private TestInputTopic<String, String> transactionInput;
@@ -161,9 +162,11 @@ class TransactionAggregatorTopologyTest {
     }
 
     @Test
-    @DisplayName("Skips a snapshot event and opens no state")
-    void shouldSkipSnapshotEvent() {
-        fail("Not implemented yet");
+    @DisplayName("Skips a snapshot event")
+    void shouldSkipSnapshotEvent() throws IOException {
+        customersInput.pipeInput(readFixtureFromResource(SNAPSHOT_DIR + "customers-read.json"));
+
+        assertEquals(0, aggregatedOutput.getQueueSize());
     }
 
     @Test
@@ -179,8 +182,20 @@ class TransactionAggregatorTopologyTest {
     }
 
     @Test
+    @DisplayName("Emits nothing more when BEGIN arrives after its transaction was emitted")
+    void shouldEmitNothingMoreWhenBeginArrivesAfterItsTransaction() {
+        fail("Not implemented yet");
+    }
+
+    @Test
     @DisplayName("Orders the events by total_order when they arrive out of order")
     void shouldOrderEventsByTotalOrderWhenTheyArriveOutOfOrder() {
+        fail("Not implemented yet");
+    }
+
+    @Test
+    @DisplayName("Ignores a snapshot event that arrives among the events of a transaction")
+    void shouldIgnoreSnapshotEventAmongTransactionEvents() {
         fail("Not implemented yet");
     }
 
