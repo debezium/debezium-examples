@@ -31,6 +31,8 @@ class TransactionAggregatorTopologyTest {
     private static final String TRANSACTION_796_DIR = "/transaction-796/";
     private static final String TRANSACTION_795_DIR = "/transaction-795/";
     private static final String TRANSACTION_797_DIR = "/transaction-797/";
+    private static final String TRANSACTION_798_DIR = "/transaction-798/";
+
     private static final String SNAPSHOT_DIR = "/snapshot/";
 
     private TopologyTestDriver driver;
@@ -181,11 +183,26 @@ class TransactionAggregatorTopologyTest {
 
     @Test
     @DisplayName("Skips a tombstone")
-    void shouldSkipTombstone() {
-        fail("Not implemented yet");
+    void shouldSkipTombstone() throws IOException {
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_798_DIR + "01-begin.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_798_DIR + "02-orders-delete.json"));
+        ordersInput.pipeInput((String)null);
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_798_DIR + "03-end.json"));
+
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        TestRecord<String, String> record = aggregatedOutput.readRecord();
+
+        JsonNode value = new ObjectMapper().readTree(record.value());
+
+        assertEquals("798", record.key());
+        assertEquals("COMPLETE", value.path("status").asText());
+        assertEquals(1796672005487L, value.path("ts_ms").asLong());
+        assertEquals(1L, value.path("received_event_count").asLong());
+        assertEquals("d", value.path("events").path(0).path("op").asText());
     }
 
-        @Test
+    @Test
     @DisplayName("Orders the events by total_order when they arrive out of order")
     void shouldOrderEventsByTotalOrderWhenTheyArriveOutOfOrder() {
         fail("Not implemented yet");
