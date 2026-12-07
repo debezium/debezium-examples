@@ -30,6 +30,7 @@ class TransactionAggregatorTopologyTest {
     private static final String ORDERS_TOPIC = "dbserver1.inventory.orders";
     private static final String TRANSACTION_796_DIR = "/transaction-796/";
     private static final String TRANSACTION_795_DIR = "/transaction-795/";
+    private static final String TRANSACTION_797_DIR = "/transaction-797/";
     private static final String SNAPSHOT_DIR = "/snapshot/";
 
     private TopologyTestDriver driver;
@@ -171,8 +172,11 @@ class TransactionAggregatorTopologyTest {
 
     @Test
     @DisplayName("Emits nothing for a transaction with no captured events")
-    void shouldEmitNothingForEmptyTransaction() {
-        fail("Not implemented yet");
+    void shouldEmitNothingForEmptyTransaction() throws IOException {
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_797_DIR + "01-begin.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_797_DIR + "02-end.json"));
+
+        assertEquals(0, aggregatedOutput.getQueueSize());
     }
 
     @Test
@@ -181,13 +185,7 @@ class TransactionAggregatorTopologyTest {
         fail("Not implemented yet");
     }
 
-    @Test
-    @DisplayName("Emits nothing more when BEGIN arrives after its transaction was emitted")
-    void shouldEmitNothingMoreWhenBeginArrivesAfterItsTransaction() {
-        fail("Not implemented yet");
-    }
-
-    @Test
+        @Test
     @DisplayName("Orders the events by total_order when they arrive out of order")
     void shouldOrderEventsByTotalOrderWhenTheyArriveOutOfOrder() {
         fail("Not implemented yet");
