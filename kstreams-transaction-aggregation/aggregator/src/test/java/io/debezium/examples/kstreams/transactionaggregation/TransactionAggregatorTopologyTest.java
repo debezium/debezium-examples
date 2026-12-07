@@ -114,8 +114,19 @@ class TransactionAggregatorTopologyTest {
 
     @Test
     @DisplayName("Counts a duplicated data event once")
-    void shouldCountDuplicatedEventOnce() {
-        fail("Not implemented yet");
+    void shouldCountDuplicatedEventOnce() throws IOException {
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "02-customers-update.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "03-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "03-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "04-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
+
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        TestRecord<String, String> record = aggregatedOutput.readRecord();
+
+        assertCompleteTransaction796(record);
     }
 
     @Test
