@@ -15,11 +15,16 @@ services:
   postgres:
     container_name: postgres
     image: quay.io/debezium/example-postgres:${DEBEZIUM_VERSION}
-    ports:
-      - 5432:5432
+    expose:
+      - 5432
     environment:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
 
   order-service:
     container_name: order-service
@@ -31,7 +36,8 @@ services:
     environment:
       - APP_VERSION=1.0
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
 
   connect:
     build:
@@ -43,8 +49,10 @@ services:
      - 8083:8083
      - 1976:1976
     depends_on:
-     - kafka
-     - postgres
+      kafka:
+        condition: service_started
+      postgres:
+        condition: service_healthy
     environment:
      - BOOTSTRAP_SERVERS=kafka:9092
      - GROUP_ID=1
@@ -78,12 +86,12 @@ services:
      - smtp-service
     environment:
      - DS_PROMETHEUS=prometheus
-     
+
   smtp-service:
     image: gessnerfl/fake-smtp-server:2.2.1
     hostname: "fake-smtp-server"
     restart: always
     ports:
-      - 8025:8025      #expose smtp port
-      - 8085:8080      #expose web ui
-      - 8086:8081      #expose management api
+      - 8025:8025
+      - 8085:8080
+      - 8086:8081
