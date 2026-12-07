@@ -2,7 +2,6 @@ package io.debezium.examples.kstreams.transactionaggregation;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.json.Json;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.apache.kafka.streams.TestInputTopic;
@@ -17,12 +16,10 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 class TransactionAggregatorTopologyTest {
@@ -77,8 +74,6 @@ class TransactionAggregatorTopologyTest {
 
         TestRecord<String, String> record = aggregatedOutput.readRecord();
 
-        JsonNode value = new ObjectMapper().readTree(record.value());
-
         assertCompleteTransaction796(record);
     }
 
@@ -103,8 +98,18 @@ class TransactionAggregatorTopologyTest {
 
     @Test
     @DisplayName("Accepts a data event that arrives before BEGIN")
-    void shouldAcceptEventBeforeBegin() {
-        fail("Not implemented yet");
+    void shouldAcceptEventBeforeBegin() throws IOException {
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "02-customers-update.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "03-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "04-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
+
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        TestRecord<String, String> record = aggregatedOutput.readRecord();
+
+        assertCompleteTransaction796(record);
     }
 
     @Test
@@ -176,5 +181,4 @@ class TransactionAggregatorTopologyTest {
         assertEquals("c", events.path(2).path("op").asText());
         assertEquals("inventory.orders", events.path(2).path("table").asText());
     }
-
 }
