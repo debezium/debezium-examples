@@ -88,12 +88,14 @@ public class Verticle extends AbstractVerticle {
                                 LOG.debug("Writing message to a client {}", socket.remoteAddress());
                                 socket.writeBinaryMessage(Buffer.buffer(message));
                             });
-                            LOG.debug(message);
+                            LOG.info(message);
                         });
                         return consumer.subscribe(config.getString(resolveConfName(config, CONF_TOPIC), DEFAULT_TOPIC));
                     });
-        }).onSuccess(v -> startPromise.complete())
-                .onFailure(t -> startPromise.fail(new IllegalStateException("Could not initialize application", t)));
+        }).onSuccess(v -> {
+            LOG.info("Vert.x WebSocket server is Ready");
+            startPromise.complete();
+        }).onFailure(t -> startPromise.fail(new IllegalStateException("Could not initialize application", t)));
     }
 
     private String resolveConfName(JsonObject config, String name) {
@@ -102,7 +104,10 @@ public class Verticle extends AbstractVerticle {
     }
 
     private String message(JsonObject message) {
-        final JsonObject payload = message != null ? message.getJsonObject("payload") : new JsonObject();
+        final JsonObject payload = message != null ? message.getJsonObject("payload") : null;
+        if (payload == null) {
+            return "Change: null";
+        }
         return String.format("Change: before = %s, after = %s",
                 payload.getJsonObject("before"),
                 payload.getJsonObject("after"));
