@@ -8,7 +8,6 @@
         "key.ignore": "false",
         "schema.ignore" : "false",
         "behavior.on.null.values" : "delete",
-        "type.name": "customer-with-addresses",
         "transforms" : "key",
         "transforms.key.type": "org.apache.kafka.connect.transforms.ExtractField$Key",
         "transforms.key.field": "id"
