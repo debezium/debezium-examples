@@ -2,7 +2,7 @@ name: kstreams-transaction-aggregation
 description: >
   Tests the Debezium PostgreSQL connector with transaction metadata and the Kafka Streams aggregator:
   one transaction that updates a customer and inserts two orders is published on the
-  aggregated-transactions topic as a single COMPLETE message.
+  aggregated-transactions topic as a single COMPLETE message with three events.
 env_file: ../.env
 compose_file: docker-compose.yaml
 
@@ -61,5 +61,6 @@ steps:
     timeout_seconds: 60
     expected_content:
       - '"status":"COMPLETE"'
+      - '"received_event_count":3'
       - '"inventory.customers"'
       - '"inventory.orders"'
