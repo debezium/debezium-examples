@@ -1,0 +1,48 @@
+name: jupyter
+description: Tests PostgreSQL CDC via pydbzengine inside Jupyter notebook with pandas primary-key change count analysis
+env_file: ../.env
+
+steps:
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Build Jupyter Lab image
+    type: docker_compose_build
+    services:
+      - jupyter
+
+  - name: Start PostgreSQL and Jupyter Lab services
+    type: docker_compose_up
+    detach: true
+
+  - name: Wait for Jupyter Lab API to be ready
+    type: http_wait
+    url: http://localhost:8888/api
+    expected_status: 200
+    timeout_seconds: 120
+
+  - name: Execute CDC notebook via jupyter nbconvert
+    type: docker_compose_exec
+    service: jupyter
+    command: >-
+      jupyter nbconvert --to notebook --execute
+      --ExecutePreprocessor.timeout=180
+      /workspace/postgres_cdc_pk_change_counts.ipynb
+      --output /workspace/postgres_cdc_pk_change_counts.executed.ipynb
+
+  - name: Verify executed notebook captured CDC records for PK 1001
+    type: local_exec
+    command: cat postgres_cdc_pk_change_counts.executed.ipynb
+    expected_content:
+      - "Captured "
+      - "1001"
+
+cleanup:
+  - name: Remove executed notebook artifact
+    type: local_exec
+    command: rm -f postgres_cdc_pk_change_counts.executed.ipynb
+
+  - name: Shut down containers
+    type: docker_compose_down
+    volumes: true
