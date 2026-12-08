@@ -15,6 +15,7 @@ import org.apache.kafka.streams.state.KeyValueStore;
 import org.apache.kafka.streams.state.StoreBuilder;
 import org.apache.kafka.streams.state.Stores;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.regex.Pattern;
 
@@ -24,10 +25,18 @@ public class TransactionAggregatorTopology {
 
     private final Pattern inputPattern;
     private final String outputTopic;
+    private final Duration timeout;
+    private final Duration markerRetention;
 
-    public TransactionAggregatorTopology(Pattern inputPattern, String outputTopic) {
+    public TransactionAggregatorTopology(Pattern inputPattern, String outputTopic, Duration timeout, Duration markerRetention) {
+        if (markerRetention.compareTo(timeout) <= 0) {
+            throw new IllegalArgumentException("Marker retention " + markerRetention + " must be greater than the timeout " + timeout);
+        }
+
         this.inputPattern = inputPattern;
         this.outputTopic = outputTopic;
+        this.timeout = timeout;
+        this.markerRetention = markerRetention;
     }
 
     public Topology build() {

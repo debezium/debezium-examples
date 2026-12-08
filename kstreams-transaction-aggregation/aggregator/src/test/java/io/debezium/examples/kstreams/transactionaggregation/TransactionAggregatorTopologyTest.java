@@ -16,14 +16,18 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class TransactionAggregatorTopologyTest {
     private static final String INPUT_PATTERN = "dbserver1\\.(transaction|inventory\\..*)";
     private static final String OUTPUT_TOPIC = "aggregated-transactions";
+    private static final Duration TIMEOUT = Duration.ofMinutes(5);
+    private static final Duration MARKER_RETENTION = Duration.ofMinutes(10);
     private static final String TRANSACTION_TOPIC = "dbserver1.transaction";
     private static final String CUSTOMERS_TOPIC = "dbserver1.inventory.customers";
     private static final String ORDERS_TOPIC = "dbserver1.inventory.orders";
@@ -32,7 +36,6 @@ class TransactionAggregatorTopologyTest {
     private static final String TRANSACTION_797_DIR = "/transaction-797/";
     private static final String TRANSACTION_798_DIR = "/transaction-798/";
     private static final String TRANSACTION_799_DIR = "/transaction-799/";
-
     private static final String SNAPSHOT_DIR = "/snapshot/";
 
     private TopologyTestDriver driver;
@@ -43,7 +46,10 @@ class TransactionAggregatorTopologyTest {
 
     @BeforeEach
     void setUp() {
-        driver = new TopologyTestDriver(new TransactionAggregatorTopology(Pattern.compile(INPUT_PATTERN), OUTPUT_TOPIC)
+        driver = new TopologyTestDriver(new TransactionAggregatorTopology(Pattern.compile(INPUT_PATTERN),
+                OUTPUT_TOPIC,
+                TIMEOUT,
+                MARKER_RETENTION)
                 .build());
 
         transactionInput = driver.createInputTopic(TRANSACTION_TOPIC,
@@ -263,9 +269,29 @@ class TransactionAggregatorTopologyTest {
 
         assertEquals(12, events.size());
 
-        for (int i = 0; i < events.size(); i++) {
+        // Orders are inserted with quantity equal to total_order, so quantity represents the order position.
+        for (int i = 0; i < events.size(); i
+                ++) {
             assertEquals(i + 1L, events.path(i).path("after").path("quantity").asLong());
         }
+    }
+
+    @Test
+    @DisplayName("Refuses a marker retention that is not greater than the timeout")
+    void shouldRefuseMarkerRetentionNotGreaterThanTimeout() {
+        assertThrows(IllegalArgumentException.class, () -> new TransactionAggregatorTopology(
+                Pattern.compile(INPUT_PATTERN),
+                OUTPUT_TOPIC,
+                TIMEOUT,
+                TIMEOUT));
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> new TransactionAggregatorTopology(
+                Pattern.compile(INPUT_PATTERN),
+                OUTPUT_TOPIC,
+                TIMEOUT,
+                TIMEOUT.minusMinutes(1)));
+
+        assertEquals("Marker retention PT4M must be greater than the timeout PT5M", exception.getMessage());
     }
 
     private static String readFixtureFromResource(String filePath) throws IOException {
