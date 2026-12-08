@@ -1,13 +1,9 @@
 ARG DEBEZIUM_VERSION
-FROM quay.io/debezium/connect:$DEBEZIUM_VERSION
-ENV KAFKA_CONNECT_JDBC_DIR=$KAFKA_CONNECT_PLUGINS_DIR/kafka-connect-jdbc
-ENV INSTANT_CLIENT_DIR=/instant_client/
+FROM quay.io/debezium/connect:${DEBEZIUM_VERSION}
 
-USER root
-RUN microdnf install -y libaio && microdnf clean all
+ARG OJDBC_VERSION=23.5.0.24.07
 
-USER kafka
-
-COPY oracle_instantclient/* $INSTANT_CLIENT_DIR
-COPY oracle_instantclient/xstreams.jar /kafka/libs
-COPY oracle_instantclient/ojdbc8.jar /kafka/libs
+# Download Oracle thin JDBC driver (pure Java, no native Instant Client required for LogMiner)
+RUN curl -sSL -o /kafka/libs/ojdbc11-${OJDBC_VERSION}.jar \
+    "https://repo1.maven.org/maven2/com/oracle/database/jdbc/ojdbc11/${OJDBC_VERSION}/ojdbc11-${OJDBC_VERSION}.jar" && \
+    cp /kafka/libs/ojdbc11-${OJDBC_VERSION}.jar $KAFKA_CONNECT_PLUGINS_DIR/debezium-connector-oracle/
