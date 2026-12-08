@@ -31,6 +31,8 @@ class TransactionAggregatorTopologyTest {
     private static final String TRANSACTION_795_DIR = "/transaction-795/";
     private static final String TRANSACTION_797_DIR = "/transaction-797/";
     private static final String TRANSACTION_798_DIR = "/transaction-798/";
+    private static final String TRANSACTION_799_DIR = "/transaction-799/";
+
     private static final String SNAPSHOT_DIR = "/snapshot/";
 
     private TopologyTestDriver driver;
@@ -231,6 +233,39 @@ class TransactionAggregatorTopologyTest {
         TestRecord<String, String> record = aggregatedOutput.readRecord();
 
         assertCompleteTransaction796(record);
+    }
+
+    @Test
+    @DisplayName("Keeps the events in total_order when a transaction has ten or more events")
+    void shouldKeepTotalOrderWithTenOrMoreEvents() throws IOException {
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_799_DIR + "01-begin.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_799_DIR + "02-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_799_DIR + "03-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_799_DIR + "04-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_799_DIR + "05-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_799_DIR + "06-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_799_DIR + "07-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_799_DIR + "08-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_799_DIR + "09-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_799_DIR + "10-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_799_DIR + "11-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_799_DIR + "12-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_799_DIR + "13-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_799_DIR + "14-end.json"));
+
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        JsonNode value = new ObjectMapper().readTree(aggregatedOutput.readRecord().value());
+
+        JsonNode events = value.path("events");
+
+        assertEquals("COMPLETE", value.path("status").asText());
+
+        assertEquals(12, events.size());
+
+        for (int i = 0; i < events.size(); i++) {
+            assertEquals(i + 1L, events.path(i).path("after").path("quantity").asLong());
+        }
     }
 
     private static String readFixtureFromResource(String filePath) throws IOException {
