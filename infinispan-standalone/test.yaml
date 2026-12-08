@@ -1,0 +1,132 @@
+name: infinispan-standalone
+description: Tests Debezium Oracle LogMiner connector buffering transactions in standalone Infinispan cluster
+env_file: ../.env
+compose_file: docker-compose.yml
+
+steps:
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Build Kafka Connect image with Oracle JDBC driver
+    type: docker_compose_build
+    services:
+      - connect
+
+  - name: Start Kafka, Oracle, Infinispan, and Connect services
+    type: docker_compose_up
+    detach: true
+
+  - name: Wait for Oracle to finish provisioning
+    type: wait_for_log
+    service: oracle
+    expected_content: "DATABASE IS READY TO USE!"
+    timeout_seconds: 300
+
+  - name: Enable ARCHIVELOG, supplemental logging, and create Debezium LogMiner user
+    type: docker_compose_exec
+    service: oracle
+    command: |
+      sqlplus -s / as sysdba <<'EOF'
+      SHUTDOWN IMMEDIATE;
+      STARTUP MOUNT;
+      ALTER DATABASE ARCHIVELOG;
+      ALTER DATABASE OPEN;
+      ALTER PLUGGABLE DATABASE ALL OPEN;
+      ALTER DATABASE ADD SUPPLEMENTAL LOG DATA;
+      CREATE USER c##dbzuser IDENTIFIED BY dbz DEFAULT TABLESPACE USERS QUOTA UNLIMITED ON USERS CONTAINER=ALL;
+      GRANT CREATE SESSION TO c##dbzuser CONTAINER=ALL;
+      GRANT SET CONTAINER TO c##dbzuser CONTAINER=ALL;
+      GRANT SELECT ON V_$DATABASE TO c##dbzuser CONTAINER=ALL;
+      GRANT FLASHBACK ANY TABLE TO c##dbzuser CONTAINER=ALL;
+      GRANT SELECT ANY TABLE TO c##dbzuser CONTAINER=ALL;
+      GRANT SELECT_CATALOG_ROLE TO c##dbzuser CONTAINER=ALL;
+      GRANT EXECUTE_CATALOG_ROLE TO c##dbzuser CONTAINER=ALL;
+      GRANT SELECT ANY TRANSACTION TO c##dbzuser CONTAINER=ALL;
+      GRANT LOGMINING TO c##dbzuser CONTAINER=ALL;
+      GRANT CREATE TABLE TO c##dbzuser CONTAINER=ALL;
+      GRANT LOCK ANY TABLE TO c##dbzuser CONTAINER=ALL;
+      GRANT CREATE SEQUENCE TO c##dbzuser CONTAINER=ALL;
+      GRANT EXECUTE ON DBMS_LOGMNR TO c##dbzuser CONTAINER=ALL;
+      GRANT EXECUTE ON DBMS_LOGMNR_D TO c##dbzuser CONTAINER=ALL;
+      GRANT SELECT ON V_$LOG TO c##dbzuser CONTAINER=ALL;
+      GRANT SELECT ON V_$LOG_HISTORY TO c##dbzuser CONTAINER=ALL;
+      GRANT SELECT ON V_$LOGMNR_LOGS TO c##dbzuser CONTAINER=ALL;
+      GRANT SELECT ON V_$LOGMNR_CONTENTS TO c##dbzuser CONTAINER=ALL;
+      GRANT SELECT ON V_$LOGMNR_PARAMETERS TO c##dbzuser CONTAINER=ALL;
+      GRANT SELECT ON V_$LOGFILE TO c##dbzuser CONTAINER=ALL;
+      GRANT SELECT ON V_$ARCHIVED_LOG TO c##dbzuser CONTAINER=ALL;
+      GRANT SELECT ON V_$ARCHIVE_DEST_STATUS TO c##dbzuser CONTAINER=ALL;
+      GRANT SELECT ON V_$TRANSACTION TO c##dbzuser CONTAINER=ALL;
+      GRANT SELECT ON V_$MYSTAT TO c##dbzuser CONTAINER=ALL;
+      GRANT SELECT ON V_$STATNAME TO c##dbzuser CONTAINER=ALL;
+      EXIT;
+      EOF
+
+  - name: Seed Oracle customers table with supplemental logging
+    type: docker_compose_exec
+    service: oracle
+    command: |
+      sqlplus -s debezium/dbz@//localhost:1521/FREEPDB1 <<'EOF'
+      @/init/inventory.sql
+      COMMIT;
+      EXIT;
+      EOF
+
+  - name: Wait for Kafka Connect REST API to be ready
+    type: http_wait
+    url: http://localhost:8083/connectors
+    expected_status: 200
+    timeout_seconds: 180
+
+  - name: Register Debezium Oracle source connector
+    type: http_post
+    url: http://localhost:8083/connectors
+    body_file: register-oracle.json
+    expected_status:
+      - 200
+      - 201
+
+  - name: Wait for connector to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/inventory-connector/status
+    expected_json_path: connector.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Wait for connector task to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/inventory-connector/status
+    expected_json_path: tasks.0.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Verify snapshot CDC message in customers topic
+    type: kafka_consume
+    topic: server1.DEBEZIUM.CUSTOMERS
+    expected_content:
+      - Sally
+    timeout_seconds: 90
+
+  - name: Insert a new customer record in Oracle
+    type: docker_compose_exec
+    service: oracle
+    command: |
+      sqlplus -s debezium/dbz@//localhost:1521/FREEPDB1 <<'EOF'
+      INSERT INTO debezium.customers VALUES (1005, 'Daffy', 'Duck', 'daffy@loonytoons.com');
+      COMMIT;
+      EXIT;
+      EOF
+
+  - name: Verify streaming CDC message for inserted customer
+    type: kafka_consume
+    topic: server1.DEBEZIUM.CUSTOMERS
+    expected_content:
+      - Daffy
+      - Duck
+    timeout_seconds: 90
+
+cleanup:
+  - name: Shut down containers
+    type: docker_compose_down
+    volumes: true
