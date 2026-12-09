@@ -23,8 +23,11 @@ public class TopologyProducer {
     @ConfigProperty(name = "transactions.marker-retention")
     Duration markerRetention;
 
+    @ConfigProperty(name="transactions.punctuation-interval")
+    Duration punctuationInterval;
+
     @Produces
     public Topology buildTopology() {
-        return new TransactionAggregatorTopology(Pattern.compile(inputPattern), outputTopic, timeout, markerRetention).build();
+        return new TransactionAggregatorTopology(Pattern.compile(inputPattern), outputTopic, timeout, markerRetention, punctuationInterval).build();
     }
 }

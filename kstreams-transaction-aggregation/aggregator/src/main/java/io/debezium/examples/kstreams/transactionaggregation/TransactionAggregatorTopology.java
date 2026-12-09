@@ -7,7 +7,6 @@ import org.apache.kafka.common.serialization.Serdes;
 import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.Topology;
 import org.apache.kafka.streams.kstream.Consumed;
-import org.apache.kafka.streams.kstream.KStream;
 import org.apache.kafka.streams.kstream.Predicate;
 import org.apache.kafka.streams.kstream.Produced;
 import org.apache.kafka.streams.kstream.Repartitioned;
@@ -22,13 +21,16 @@ import java.util.regex.Pattern;
 public class TransactionAggregatorTopology {
     private static final String REPARTITION_TOPIC_NAME = "transactions-by-id";
     static final String OPEN_TRANSACTIONS_STORE_NAME = "open-transactions";
+    static final String TIMEOUT_CLOCK_STORE_NAME = "timeout-clock";
 
     private final Pattern inputPattern;
     private final String outputTopic;
     private final Duration timeout;
     private final Duration markerRetention;
+    private final Duration punctuationInterval;
 
-    public TransactionAggregatorTopology(Pattern inputPattern, String outputTopic, Duration timeout, Duration markerRetention) {
+
+    public TransactionAggregatorTopology(Pattern inputPattern, String outputTopic, Duration timeout, Duration markerRetention, Duration punctuationInterval) {
         if (markerRetention.compareTo(timeout) <= 0) {
             throw new IllegalArgumentException("Marker retention " + markerRetention + " must be greater than the timeout " + timeout);
         }
@@ -37,6 +39,7 @@ public class TransactionAggregatorTopology {
         this.outputTopic = outputTopic;
         this.timeout = timeout;
         this.markerRetention = markerRetention;
+        this.punctuationInterval = punctuationInterval;
     }
 
     public Topology build() {
@@ -54,6 +57,14 @@ public class TransactionAggregatorTopology {
 
         Serde<AggregatedTransaction> outputValueSerde = DebeziumSerdes.payloadJson(AggregatedTransaction.class);
         outputValueSerde.configure(Collections.emptyMap(), false);
+
+        // Stores timeout clock
+        StoreBuilder<KeyValueStore<String, Long>> timeoutClockStoreBuilder =
+                Stores.keyValueStoreBuilder(Stores.persistentKeyValueStore(TIMEOUT_CLOCK_STORE_NAME),
+                        Serdes.String(),
+                        Serdes.Long());
+
+        builder.addStateStore(timeoutClockStoreBuilder);
 
         // Stores open transactions by txID until they are emitted.
         StoreBuilder<KeyValueStore<String, OpenTransaction>> openTransactionsStoreBuilder =
@@ -80,7 +91,7 @@ public class TransactionAggregatorTopology {
                 // the same task.
                 .repartition(Repartitioned.with(txIdSerde, inputValueSerde).withName(REPARTITION_TOPIC_NAME))
                 // Aggregates each transaction's messages in the store and emits the transaction when it closes.
-                .process(TransactionAggregator::new, OPEN_TRANSACTIONS_STORE_NAME)
+                .process(() -> new TransactionAggregator(punctuationInterval), OPEN_TRANSACTIONS_STORE_NAME, TIMEOUT_CLOCK_STORE_NAME)
                 // Writes each aggregated transaction to the output topic.
                 .to(outputTopic, Produced.with(txIdSerde, outputValueSerde));
 

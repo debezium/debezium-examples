@@ -28,6 +28,8 @@ class TransactionAggregatorTopologyTest {
     private static final String OUTPUT_TOPIC = "aggregated-transactions";
     private static final Duration TIMEOUT = Duration.ofMinutes(5);
     private static final Duration MARKER_RETENTION = Duration.ofMinutes(10);
+    private static final Duration PUNCTUATION_INTERVAL = Duration.ofMinutes(1);
+
     private static final String TRANSACTION_TOPIC = "dbserver1.transaction";
     private static final String CUSTOMERS_TOPIC = "dbserver1.inventory.customers";
     private static final String ORDERS_TOPIC = "dbserver1.inventory.orders";
@@ -49,7 +51,8 @@ class TransactionAggregatorTopologyTest {
         driver = new TopologyTestDriver(new TransactionAggregatorTopology(Pattern.compile(INPUT_PATTERN),
                 OUTPUT_TOPIC,
                 TIMEOUT,
-                MARKER_RETENTION)
+                MARKER_RETENTION,
+                PUNCTUATION_INTERVAL)
                 .build());
 
         transactionInput = driver.createInputTopic(TRANSACTION_TOPIC,
@@ -270,8 +273,7 @@ class TransactionAggregatorTopologyTest {
         assertEquals(12, events.size());
 
         // Orders are inserted with quantity equal to total_order, so quantity represents the order position.
-        for (int i = 0; i < events.size(); i
-                ++) {
+        for (int i = 0; i < events.size(); i++) {
             assertEquals(i + 1L, events.path(i).path("after").path("quantity").asLong());
         }
     }
@@ -283,13 +285,15 @@ class TransactionAggregatorTopologyTest {
                 Pattern.compile(INPUT_PATTERN),
                 OUTPUT_TOPIC,
                 TIMEOUT,
-                TIMEOUT));
+                TIMEOUT,
+                PUNCTUATION_INTERVAL));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> new TransactionAggregatorTopology(
                 Pattern.compile(INPUT_PATTERN),
                 OUTPUT_TOPIC,
                 TIMEOUT,
-                TIMEOUT.minusMinutes(1)));
+                TIMEOUT.minusMinutes(1),
+                PUNCTUATION_INTERVAL));
 
         assertEquals("Marker retention PT4M must be greater than the timeout PT5M", exception.getMessage());
     }

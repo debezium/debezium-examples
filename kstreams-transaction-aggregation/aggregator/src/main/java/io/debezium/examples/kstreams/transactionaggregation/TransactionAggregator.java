@@ -1,26 +1,47 @@
 package io.debezium.examples.kstreams.transactionaggregation;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import org.apache.kafka.streams.processor.PunctuationType;
 import org.apache.kafka.streams.processor.api.ContextualProcessor;
 import org.apache.kafka.streams.processor.api.ProcessorContext;
 import org.apache.kafka.streams.processor.api.Record;
 import org.apache.kafka.streams.state.KeyValueStore;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-
 class TransactionAggregator extends ContextualProcessor<String, JsonNode, String, AggregatedTransaction> {
 
+    private static final String CLOCK_KEY = "clock-key";
     private KeyValueStore<String, OpenTransaction> openTransactions;
+    private KeyValueStore<String, Long> timeoutClock;
+
+    private final Duration punctuationInterval;
+
+    public TransactionAggregator(Duration punctuationInterval) {
+        this.punctuationInterval = punctuationInterval;
+    }
 
     @Override
     public void init(ProcessorContext<String, AggregatedTransaction> context) {
         super.init(context);
         openTransactions = context.getStateStore(TransactionAggregatorTopology.OPEN_TRANSACTIONS_STORE_NAME);
+        timeoutClock = context.getStateStore(TransactionAggregatorTopology.TIMEOUT_CLOCK_STORE_NAME);
+        // The clock tracks only active processing time; any pause counts as a single penalty, regardless of duration.
+        context.schedule(punctuationInterval, PunctuationType.WALL_CLOCK_TIME, timestamp -> checkTimeout());
+
+    }
+
+    private void checkTimeout() {
+        Long clock = timeoutClock.get(CLOCK_KEY);
+        if (clock == null) {
+            clock = 0L;
+        }
+        timeoutClock.put(CLOCK_KEY, clock + punctuationInterval.toMillis());
     }
 
     @Override
