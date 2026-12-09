@@ -10,5 +10,6 @@ import java.util.Map;
 public record OpenTransaction(Map<Long, AggregatedEvent> events,
                               Long expectedEventCount,
                               List<DataCollectionItem> dataCollections,
-                              long tsMs) {
+                              long tsMs,
+                              long firstSeen) {
 }

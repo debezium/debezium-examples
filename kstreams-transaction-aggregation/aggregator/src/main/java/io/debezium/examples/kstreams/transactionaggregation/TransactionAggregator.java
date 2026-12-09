@@ -22,7 +22,7 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
 
     private final Duration punctuationInterval;
 
-    public TransactionAggregator(Duration punctuationInterval) {
+    TransactionAggregator(Duration punctuationInterval) {
         this.punctuationInterval = punctuationInterval;
     }
 
@@ -31,17 +31,10 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
         super.init(context);
         openTransactions = context.getStateStore(TransactionAggregatorTopology.OPEN_TRANSACTIONS_STORE_NAME);
         timeoutClock = context.getStateStore(TransactionAggregatorTopology.TIMEOUT_CLOCK_STORE_NAME);
-        // The clock tracks only active processing time; any pause counts as a single penalty, regardless of duration.
+        // Each punctuation advances the clock by one interval, not by elapsed wall-clock time;
+        // a pause of any duration counts as a single interval. This way old transactions don´t age while
+        // aggregator is stopped.
         context.schedule(punctuationInterval, PunctuationType.WALL_CLOCK_TIME, timestamp -> checkTimeout());
-
-    }
-
-    private void checkTimeout() {
-        Long clock = timeoutClock.get(CLOCK_KEY);
-        if (clock == null) {
-            clock = 0L;
-        }
-        timeoutClock.put(CLOCK_KEY, clock + punctuationInterval.toMillis());
     }
 
     @Override
@@ -60,7 +53,8 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
             current = new OpenTransaction(new HashMap<>(),
                     null,
                     null,
-                    extractTsMs(value));
+                    extractTsMs(value),
+                    currentClock());
         }
 
         OpenTransaction updated = "END".equals(status)
@@ -101,7 +95,8 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
         return new OpenTransaction(current.events(),
                 end.get("event_count").asLong(),
                 toDataCollections(end.get("data_collections")),
-                current.tsMs());
+                current.tsMs(),
+                current.firstSeen());
     }
 
     private static OpenTransaction applyDataEvent(OpenTransaction current, JsonNode dataEvent) {
@@ -112,7 +107,8 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
         return new OpenTransaction(events,
                 current.expectedEventCount(),
                 current.dataCollections(),
-                current.tsMs());
+                current.tsMs(),
+                current.firstSeen());
     }
 
     private static boolean isComplete(OpenTransaction transaction) {
@@ -135,5 +131,14 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
         return message.hasNonNull("status")
                 ? message.get("ts_ms").asLong()
                 : message.get("source").get("ts_ms").asLong();
+    }
+
+    private void checkTimeout() {
+        timeoutClock.put(CLOCK_KEY, currentClock() + punctuationInterval.toMillis());
+    }
+
+    private long currentClock() {
+        Long clock = timeoutClock.get(CLOCK_KEY);
+        return clock == null ? 0L : clock;
     }
 }

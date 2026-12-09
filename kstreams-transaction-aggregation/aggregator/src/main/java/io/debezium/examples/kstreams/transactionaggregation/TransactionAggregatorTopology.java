@@ -29,7 +29,6 @@ public class TransactionAggregatorTopology {
     private final Duration markerRetention;
     private final Duration punctuationInterval;
 
-
     public TransactionAggregatorTopology(Pattern inputPattern, String outputTopic, Duration timeout, Duration markerRetention, Duration punctuationInterval) {
         if (markerRetention.compareTo(timeout) <= 0) {
             throw new IllegalArgumentException("Marker retention " + markerRetention + " must be greater than the timeout " + timeout);
@@ -58,7 +57,7 @@ public class TransactionAggregatorTopology {
         Serde<AggregatedTransaction> outputValueSerde = DebeziumSerdes.payloadJson(AggregatedTransaction.class);
         outputValueSerde.configure(Collections.emptyMap(), false);
 
-        // Stores timeout clock
+        // Stores accumulated processing time per task. It measures how long a transaction is open.
         StoreBuilder<KeyValueStore<String, Long>> timeoutClockStoreBuilder =
                 Stores.keyValueStoreBuilder(Stores.persistentKeyValueStore(TIMEOUT_CLOCK_STORE_NAME),
                         Serdes.String(),

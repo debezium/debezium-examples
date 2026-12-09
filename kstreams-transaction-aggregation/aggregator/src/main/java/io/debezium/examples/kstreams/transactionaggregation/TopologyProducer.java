@@ -23,7 +23,7 @@ public class TopologyProducer {
     @ConfigProperty(name = "transactions.marker-retention")
     Duration markerRetention;
 
-    @ConfigProperty(name="transactions.punctuation-interval")
+    @ConfigProperty(name = "transactions.punctuation-interval")
     Duration punctuationInterval;
 
     @Produces
