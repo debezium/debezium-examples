@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TransactionAggregatorTopologyTest {
     private static final String INPUT_PATTERN = "dbserver1\\.(transaction|inventory\\..*)";
@@ -300,14 +301,15 @@ class TransactionAggregatorTopologyTest {
 
     @Test
     @DisplayName("Emits a transaction as INCOMPLETE when a data event never arrives")
-    void shouldEmitIncompleteTransactionWhenDataEventNeverArrives() throws IOException{
+    void shouldEmitIncompleteTransactionWhenDataEventNeverArrives() throws IOException {
         transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
         customersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "02-customers-update.json"));
         ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "03-orders-insert.json"));
         transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
 
         assertEquals(0, aggregatedOutput.getQueueSize());
-
+        // After five punctuations the age equals the timeout,
+        // which is not greater, so nothing is emitted yet.
         driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
         driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
         driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
@@ -315,6 +317,8 @@ class TransactionAggregatorTopologyTest {
         driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
         assertEquals(0, aggregatedOutput.getQueueSize());
 
+        // The sixth punctuation makes the age greater than the timeout,
+        // so the transaction expires.
         driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
         assertEquals(1, aggregatedOutput.getQueueSize());
 
@@ -338,6 +342,59 @@ class TransactionAggregatorTopologyTest {
         assertEquals("inventory.orders", events.path(1).path("table").asText());
         assertEquals("c", events.path(1).path("op").asText());
         assertEquals(10007L, events.path(1).path("after").path("id").asLong());
+    }
+
+    @Test
+    @DisplayName("Emits a transaction as INCOMPLETE when END never arrives")
+    void shouldEmitIncompleteTransactionWhenEndNeverArrives() throws IOException {
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "02-customers-update.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "03-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "04-orders-insert.json"));
+
+        assertEquals(0, aggregatedOutput.getQueueSize());
+        // After five punctuations the age equals the timeout,
+        // which is not greater, so nothing is emitted yet.
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        assertEquals(0, aggregatedOutput.getQueueSize());
+
+        // The sixth punctuation makes the age greater than the timeout,
+        // so the transaction expires.
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        TestRecord<String, String> record = aggregatedOutput.readRecord();
+
+        JsonNode value = new ObjectMapper().readTree(record.value());
+
+        assertEquals("796", record.key());
+        assertEquals(1793392029458L, value.path("ts_ms").asLong());
+        assertEquals(1793392029458L, record.timestamp());
+        assertEquals(3L, value.path("received_event_count").asLong());
+        assertTrue(value.path("expected_event_count").isNull());
+        assertEquals("INCOMPLETE", value.path("status").asText());
+
+        assertTrue(value.path("data_collections").isNull());
+
+        JsonNode events = value.path("events");
+        assertEquals(3, events.size());
+
+        assertEquals("inventory.customers", events.path(0).path("table").asText());
+        assertEquals("u", events.path(0).path("op").asText());
+        assertEquals(1001L, events.path(0).path("after").path("id").asLong());
+
+        assertEquals("inventory.orders", events.path(1).path("table").asText());
+        assertEquals("c", events.path(1).path("op").asText());
+        assertEquals(10007L, events.path(1).path("after").path("id").asLong());
+
+        assertEquals("inventory.orders", events.path(2).path("table").asText());
+        assertEquals("c", events.path(2).path("op").asText());
+        assertEquals(10008L, events.path(2).path("after").path("id").asLong());
+
     }
 
     private static String readFixtureFromResource(String filePath) throws IOException {

@@ -24,10 +24,9 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
     private final Duration timeout;
     private final Duration punctuationInterval;
 
-
     TransactionAggregator(Duration timeout, Duration punctuationInterval) {
-        this.punctuationInterval = punctuationInterval;
         this.timeout = timeout;
+        this.punctuationInterval = punctuationInterval;
     }
 
     @Override
@@ -142,12 +141,15 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
         timeoutClock.put(CLOCK_KEY, clock);
 
         List<KeyValue<String, OpenTransaction>> expiredOpenTransactions = new ArrayList<>();
-        // the expired transactions are stored in a list and then processed to avoid
-        // deleting entries when store iterator is still open
+        // The expired transactions are stored in a list and then processed to avoid
+        // deleting entries when the store iterator is still open.
         try (KeyValueIterator<String, OpenTransaction> iterator = openTransactions.all()) {
             while (iterator.hasNext()) {
                 KeyValue<String, OpenTransaction> entry = iterator.next();
-                // transaction expires when its age is higher than timeout
+                // A transaction expires when its age is greater than timeout.
+                // ">" not ">=" because the first punctuation after firstSeen adds
+                // a whole interval, so ">=" could expire a transaction up to
+                // one interval early.
                 if (clock - entry.value.firstSeen() > timeout.toMillis()) {
                     expiredOpenTransactions.add(entry);
                 }
