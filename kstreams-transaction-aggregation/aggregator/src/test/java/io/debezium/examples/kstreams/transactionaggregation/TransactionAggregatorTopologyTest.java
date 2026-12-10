@@ -298,6 +298,48 @@ class TransactionAggregatorTopologyTest {
         assertEquals("Marker retention PT4M must be greater than the timeout PT5M", exception.getMessage());
     }
 
+    @Test
+    @DisplayName("Emits a transaction as INCOMPLETE when a data event never arrives")
+    void shouldEmitIncompleteTransactionWhenDataEventNeverArrives() throws IOException{
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "02-customers-update.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "03-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
+
+        assertEquals(0, aggregatedOutput.getQueueSize());
+
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        assertEquals(0, aggregatedOutput.getQueueSize());
+
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        TestRecord<String, String> record = aggregatedOutput.readRecord();
+
+        JsonNode value = new ObjectMapper().readTree(record.value());
+
+        assertEquals("796", record.key());
+        assertEquals(1793392029458L, record.timestamp());
+        assertEquals(3L, value.path("expected_event_count").asLong());
+        assertEquals(2L, value.path("received_event_count").asLong());
+        assertEquals("INCOMPLETE", value.path("status").asText());
+
+        JsonNode events = value.path("events");
+        assertEquals(2, events.size());
+
+        assertEquals("inventory.customers", events.path(0).path("table").asText());
+        assertEquals("u", events.path(0).path("op").asText());
+        assertEquals(1001L, events.path(0).path("after").path("id").asLong());
+
+        assertEquals("inventory.orders", events.path(1).path("table").asText());
+        assertEquals("c", events.path(1).path("op").asText());
+        assertEquals(10007L, events.path(1).path("after").path("id").asLong());
+    }
+
     private static String readFixtureFromResource(String filePath) throws IOException {
         try (InputStream inputStream = TransactionAggregatorTopologyTest.class.getResourceAsStream(filePath)) {
             return new String(Objects.requireNonNull(inputStream, "Fixture " + filePath + " not found.")

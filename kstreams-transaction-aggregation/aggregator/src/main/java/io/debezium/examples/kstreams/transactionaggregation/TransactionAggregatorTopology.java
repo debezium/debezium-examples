@@ -57,7 +57,8 @@ public class TransactionAggregatorTopology {
         Serde<AggregatedTransaction> outputValueSerde = DebeziumSerdes.payloadJson(AggregatedTransaction.class);
         outputValueSerde.configure(Collections.emptyMap(), false);
 
-        // Stores accumulated processing time per task. It measures how long a transaction is open.
+        // Stores accumulated processing time per task. How long each transaction has been open is
+        // calculated from this clock and each transaction's firstSeen.
         StoreBuilder<KeyValueStore<String, Long>> timeoutClockStoreBuilder =
                 Stores.keyValueStoreBuilder(Stores.persistentKeyValueStore(TIMEOUT_CLOCK_STORE_NAME),
                         Serdes.String(),
@@ -90,7 +91,7 @@ public class TransactionAggregatorTopology {
                 // the same task.
                 .repartition(Repartitioned.with(txIdSerde, inputValueSerde).withName(REPARTITION_TOPIC_NAME))
                 // Aggregates each transaction's messages in the store and emits the transaction when it closes.
-                .process(() -> new TransactionAggregator(punctuationInterval), OPEN_TRANSACTIONS_STORE_NAME, TIMEOUT_CLOCK_STORE_NAME)
+                .process(() -> new TransactionAggregator(timeout, punctuationInterval), OPEN_TRANSACTIONS_STORE_NAME, TIMEOUT_CLOCK_STORE_NAME)
                 // Writes each aggregated transaction to the output topic.
                 .to(outputTopic, Produced.with(txIdSerde, outputValueSerde));
 
