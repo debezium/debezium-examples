@@ -310,16 +310,12 @@ class TransactionAggregatorTopologyTest {
         assertEquals(0, aggregatedOutput.getQueueSize());
         // After five punctuations the age equals the timeout,
         // which is not greater, so nothing is emitted yet.
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        advanceByPunctuations(5);
         assertEquals(0, aggregatedOutput.getQueueSize());
 
-        // The sixth punctuation makes the age greater than timeout,
+        // The sixth punctuation makes the age greater than the timeout,
         // so the transaction expires.
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        advanceByPunctuations(1);
         assertEquals(1, aggregatedOutput.getQueueSize());
 
         TestRecord<String, String> record = aggregatedOutput.readRecord();
@@ -355,16 +351,12 @@ class TransactionAggregatorTopologyTest {
         assertEquals(0, aggregatedOutput.getQueueSize());
         // After five punctuations the age equals the timeout,
         // which is not greater, so nothing is emitted yet.
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        advanceByPunctuations(5);
         assertEquals(0, aggregatedOutput.getQueueSize());
 
-        // The sixth punctuation makes the age greater than timeout,
+        // The sixth punctuation makes the age greater than the timeout,
         // so the transaction expires.
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        advanceByPunctuations(1);
         assertEquals(1, aggregatedOutput.getQueueSize());
 
         TestRecord<String, String> record = aggregatedOutput.readRecord();
@@ -405,16 +397,12 @@ class TransactionAggregatorTopologyTest {
         assertEquals(0, aggregatedOutput.getQueueSize());
         // After five punctuations the age equals the timeout,
         // which is not greater, so nothing is emitted yet.
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        advanceByPunctuations(5);
         assertEquals(0, aggregatedOutput.getQueueSize());
 
-        // The sixth punctuation makes the age greater than timeout,
+        // The sixth punctuation makes the age greater than the timeout,
         // so the transaction expires.
-        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        advanceByPunctuations(1);
         assertEquals(1, aggregatedOutput.getQueueSize());
 
         TestRecord<String, String> record = aggregatedOutput.readRecord();
@@ -437,6 +425,31 @@ class TransactionAggregatorTopologyTest {
 
         assertTrue(value.path("events").isArray());
         assertEquals(0, value.path("events").size());
+    }
+
+    @Test
+    @DisplayName("Emits a transaction as COMPLETE after aggregator resumes from downtime")
+    void shouldEmitCompleteTransactionAfterAggregatorDowntime() throws IOException {
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "02-customers-update.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "03-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
+
+        assertEquals(0, aggregatedOutput.getQueueSize());
+        // Simulates the aggregator being down for 60 minutes.
+        // Kafka Streams fires a single punctuation after the gap, applying
+        // advanceByPunctuations(60) would expire the transaction.
+        driver.advanceWallClockTime(Duration.ofHours(1));
+
+        // Transaction should not be expired.
+        assertEquals(0, aggregatedOutput.getQueueSize());
+
+        // The missing event arrives and completes the transaction.
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "04-orders-insert.json"));
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        TestRecord<String, String> record = aggregatedOutput.readRecord();
+        assertCompleteTransaction796(record);
     }
 
     private static String readFixtureFromResource(String filePath) throws IOException {
@@ -473,5 +486,11 @@ class TransactionAggregatorTopologyTest {
         assertEquals("inventory.orders", events.path(2).path("table").asText());
         assertEquals(10007L, events.path(1).path("after").path("id").asLong());
         assertEquals(10008L, events.path(2).path("after").path("id").asLong());
+    }
+
+    private void advanceByPunctuations(int numberOfPunctuations) {
+        for (int i = 0; i < numberOfPunctuations; i++) {
+            driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        }
     }
 }
