@@ -317,7 +317,7 @@ class TransactionAggregatorTopologyTest {
         driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
         assertEquals(0, aggregatedOutput.getQueueSize());
 
-        // The sixth punctuation makes the age greater than the timeout,
+        // The sixth punctuation makes the age greater than timeout,
         // so the transaction expires.
         driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
         assertEquals(1, aggregatedOutput.getQueueSize());
@@ -362,7 +362,7 @@ class TransactionAggregatorTopologyTest {
         driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
         assertEquals(0, aggregatedOutput.getQueueSize());
 
-        // The sixth punctuation makes the age greater than the timeout,
+        // The sixth punctuation makes the age greater than timeout,
         // so the transaction expires.
         driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
         assertEquals(1, aggregatedOutput.getQueueSize());
@@ -394,7 +394,49 @@ class TransactionAggregatorTopologyTest {
         assertEquals("inventory.orders", events.path(2).path("table").asText());
         assertEquals("c", events.path(2).path("op").asText());
         assertEquals(10008L, events.path(2).path("after").path("id").asLong());
+    }
 
+    @Test
+    @DisplayName("Emits a transaction as INCOMPLETE when only END arrives")
+    void shouldEmitIncompleteTransactionWhenOnlyEndArrives() throws IOException {
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
+
+        assertEquals(0, aggregatedOutput.getQueueSize());
+        // After five punctuations the age equals the timeout,
+        // which is not greater, so nothing is emitted yet.
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        assertEquals(0, aggregatedOutput.getQueueSize());
+
+        // The sixth punctuation makes the age greater than timeout,
+        // so the transaction expires.
+        driver.advanceWallClockTime(PUNCTUATION_INTERVAL);
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        TestRecord<String, String> record = aggregatedOutput.readRecord();
+
+        JsonNode value = new ObjectMapper().readTree(record.value());
+
+        assertEquals("796", record.key());
+        assertEquals(1793392029458L, value.path("ts_ms").asLong());
+        assertEquals(1793392029458L, record.timestamp());
+        assertEquals(0L, value.path("received_event_count").asLong());
+        assertEquals(3L, value.path("expected_event_count").asLong());
+        assertEquals("INCOMPLETE", value.path("status").asText());
+
+        JsonNode dataCollectionItems = value.path("data_collections");
+        assertEquals(2, dataCollectionItems.size());
+        assertEquals("inventory.customers", dataCollectionItems.path(0).path("data_collection").asText());
+        assertEquals(1L, dataCollectionItems.path(0).path("event_count").asLong());
+        assertEquals("inventory.orders", dataCollectionItems.path(1).path("data_collection").asText());
+        assertEquals(2L, dataCollectionItems.path(1).path("event_count").asLong());
+
+        assertTrue(value.path("events").isArray());
+        assertEquals(0, value.path("events").size());
     }
 
     private static String readFixtureFromResource(String filePath) throws IOException {
