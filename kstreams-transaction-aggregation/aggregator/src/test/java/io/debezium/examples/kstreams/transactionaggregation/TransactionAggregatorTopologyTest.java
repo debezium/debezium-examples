@@ -23,6 +23,7 @@ import java.util.regex.Pattern;
 
 import static io.debezium.examples.kstreams.transactionaggregation.TransactionAggregatorTopology.EMITTED_TRANSACTIONS_STORE_NAME;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -483,6 +484,44 @@ class TransactionAggregatorTopologyTest {
 
         TestRecord<String, String> record = aggregatedOutput.readRecord();
         assertCompleteTransaction796(record);
+    }
+
+    @Test
+    @DisplayName("Expires a marker once a transaction committed more than the retention later is emitted")
+    void shouldExpireMarkerBySourceProgress() throws IOException {
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "02-customers-update.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "03-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "04-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
+
+        // Transaction 795 committed 38 days later than transaction 796, so more than retention time.
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "01-begin.json"));
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "02-customers-update.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "03-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "04-end.json"));
+
+        // Transaction 798 committed only 3 minutes after transaction 795.
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_798_DIR + "01-begin.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_798_DIR + "02-orders-delete.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_798_DIR + "03-end.json"));
+
+        assertEquals(3, aggregatedOutput.readRecordsToList().size());
+
+        WindowStore<String, AggregatedTransactionStatus> emittedTransactions =
+                driver.getWindowStore(EMITTED_TRANSACTIONS_STORE_NAME);
+
+        // Marker of transaction 795 outside retention time window, marker entry discarded.
+        assertNull(emittedTransactions.fetch("796", 1793392029458L));
+
+        assertEquals(AggregatedTransactionStatus.COMPLETE, emittedTransactions.fetch("795", 1796671811570L));
+
+        assertEquals(AggregatedTransactionStatus.COMPLETE, emittedTransactions.fetch("798", 1796672005487L));
+
+        // Marker of transaction 795 still inside retention time window, event discarded.
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "03-orders-insert.json"));
+
+        assertEquals(0, aggregatedOutput.getQueueSize());
     }
 
     private static String readFixtureFromResource(String filePath) throws IOException {

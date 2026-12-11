@@ -21,13 +21,13 @@ import java.util.TreeMap;
 
 class TransactionAggregator extends ContextualProcessor<String, JsonNode, String, AggregatedTransaction> {
 
+    private static final Logger LOG = LoggerFactory.getLogger(TransactionAggregator.class);
     private static final String CLOCK_KEY = "clock-key";
     private KeyValueStore<String, OpenTransaction> openTransactions;
     private KeyValueStore<String, Long> timeoutClock;
     private WindowStore<String, AggregatedTransactionStatus> emittedTransactions;
     private final Duration timeout;
     private final Duration punctuationInterval;
-    private static final Logger LOG = LoggerFactory.getLogger(TransactionAggregator.class);
 
     TransactionAggregator(Duration timeout, Duration punctuationInterval) {
         this.timeout = timeout;

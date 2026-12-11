@@ -80,7 +80,7 @@ public class TransactionAggregatorTopology {
                         markerRetention,
                         Duration.ofMillis(1),
                         false),
-                Serdes.String(),
+                txIdSerde,
                 aggregatedTransactionStatusSerde);
 
         builder.addStateStore(emittedTransactionsStoreBuilder);
@@ -89,7 +89,7 @@ public class TransactionAggregatorTopology {
         // calculated from this clock and each transaction's firstSeen.
         StoreBuilder<KeyValueStore<String, Long>> timeoutClockStoreBuilder =
                 Stores.keyValueStoreBuilder(Stores.persistentKeyValueStore(TIMEOUT_CLOCK_STORE_NAME),
-                        txIdSerde,
+                        Serdes.String(),
                         Serdes.Long());
 
         builder.addStateStore(timeoutClockStoreBuilder);
