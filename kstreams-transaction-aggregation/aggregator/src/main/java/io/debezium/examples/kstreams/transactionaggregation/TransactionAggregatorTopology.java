@@ -13,6 +13,7 @@ import org.apache.kafka.streams.kstream.Repartitioned;
 import org.apache.kafka.streams.state.KeyValueStore;
 import org.apache.kafka.streams.state.StoreBuilder;
 import org.apache.kafka.streams.state.Stores;
+import org.apache.kafka.streams.state.WindowStore;
 
 import java.time.Duration;
 import java.util.Collections;
@@ -22,6 +23,7 @@ public class TransactionAggregatorTopology {
     private static final String REPARTITION_TOPIC_NAME = "transactions-by-id";
     static final String OPEN_TRANSACTIONS_STORE_NAME = "open-transactions";
     static final String TIMEOUT_CLOCK_STORE_NAME = "timeout-clock";
+    static final String EMITTED_TRANSACTIONS_STORE_NAME = "emitted-transactions";
 
     private final Pattern inputPattern;
     private final String outputTopic;
@@ -54,17 +56,11 @@ public class TransactionAggregatorTopology {
         Serde<OpenTransaction> openTransactionSerde = DebeziumSerdes.payloadJson(OpenTransaction.class);
         openTransactionSerde.configure(Collections.emptyMap(), false);
 
+        Serde<AggregatedTransactionStatus> aggregatedTransactionStatusSerde = DebeziumSerdes.payloadJson(AggregatedTransactionStatus.class);
+        aggregatedTransactionStatusSerde.configure(Collections.emptyMap(), false);
+
         Serde<AggregatedTransaction> outputValueSerde = DebeziumSerdes.payloadJson(AggregatedTransaction.class);
         outputValueSerde.configure(Collections.emptyMap(), false);
-
-        // Stores accumulated processing time per task. How long each transaction has been open is
-        // calculated from this clock and each transaction's firstSeen.
-        StoreBuilder<KeyValueStore<String, Long>> timeoutClockStoreBuilder =
-                Stores.keyValueStoreBuilder(Stores.persistentKeyValueStore(TIMEOUT_CLOCK_STORE_NAME),
-                        Serdes.String(),
-                        Serdes.Long());
-
-        builder.addStateStore(timeoutClockStoreBuilder);
 
         // Stores open transactions by txID until they are emitted.
         StoreBuilder<KeyValueStore<String, OpenTransaction>> openTransactionsStoreBuilder =
@@ -73,6 +69,30 @@ public class TransactionAggregatorTopology {
                         openTransactionSerde);
 
         builder.addStateStore(openTransactionsStoreBuilder);
+
+        // Stores the status of each emitted transaction by txID, at its commit time, so that events
+        // arriving after the emission (for example, replayed by the connector) are dropped. A marker
+        // expires once the store has seen a commit more than the marker retention newer than its own;
+        // the 1 ms window only holds that instant.
+        StoreBuilder<WindowStore<String, AggregatedTransactionStatus>> emittedTransactionsStoreBuilder = Stores.windowStoreBuilder(
+                Stores.persistentWindowStore(
+                        EMITTED_TRANSACTIONS_STORE_NAME,
+                        markerRetention,
+                        Duration.ofMillis(1),
+                        false),
+                Serdes.String(),
+                aggregatedTransactionStatusSerde);
+
+        builder.addStateStore(emittedTransactionsStoreBuilder);
+
+        // Stores accumulated processing time per task. How long each transaction has been open is
+        // calculated from this clock and each transaction's firstSeen.
+        StoreBuilder<KeyValueStore<String, Long>> timeoutClockStoreBuilder =
+                Stores.keyValueStoreBuilder(Stores.persistentKeyValueStore(TIMEOUT_CLOCK_STORE_NAME),
+                        txIdSerde,
+                        Serdes.Long());
+
+        builder.addStateStore(timeoutClockStoreBuilder);
 
         Predicate<byte[], JsonNode> isPartOfTransaction = (key, value) ->
                 value.hasNonNull("status") || value.hasNonNull("transaction");
@@ -91,7 +111,10 @@ public class TransactionAggregatorTopology {
                 // the same task.
                 .repartition(Repartitioned.with(txIdSerde, inputValueSerde).withName(REPARTITION_TOPIC_NAME))
                 // Aggregates each transaction's messages in the store and emits the transaction when it closes.
-                .process(() -> new TransactionAggregator(timeout, punctuationInterval), OPEN_TRANSACTIONS_STORE_NAME, TIMEOUT_CLOCK_STORE_NAME)
+                .process(() -> new TransactionAggregator(timeout, punctuationInterval),
+                        OPEN_TRANSACTIONS_STORE_NAME,
+                        EMITTED_TRANSACTIONS_STORE_NAME,
+                        TIMEOUT_CLOCK_STORE_NAME)
                 // Writes each aggregated transaction to the output topic.
                 .to(outputTopic, Produced.with(txIdSerde, outputValueSerde));
 

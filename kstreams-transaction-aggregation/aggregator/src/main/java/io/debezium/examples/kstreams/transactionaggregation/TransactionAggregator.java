@@ -8,6 +8,9 @@ import org.apache.kafka.streams.processor.api.ProcessorContext;
 import org.apache.kafka.streams.processor.api.Record;
 import org.apache.kafka.streams.state.KeyValueIterator;
 import org.apache.kafka.streams.state.KeyValueStore;
+import org.apache.kafka.streams.state.WindowStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -21,8 +24,10 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
     private static final String CLOCK_KEY = "clock-key";
     private KeyValueStore<String, OpenTransaction> openTransactions;
     private KeyValueStore<String, Long> timeoutClock;
+    private WindowStore<String, AggregatedTransactionStatus> emittedTransactions;
     private final Duration timeout;
     private final Duration punctuationInterval;
+    private static final Logger LOG = LoggerFactory.getLogger(TransactionAggregator.class);
 
     TransactionAggregator(Duration timeout, Duration punctuationInterval) {
         this.timeout = timeout;
@@ -34,6 +39,8 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
         super.init(context);
         openTransactions = context.getStateStore(TransactionAggregatorTopology.OPEN_TRANSACTIONS_STORE_NAME);
         timeoutClock = context.getStateStore(TransactionAggregatorTopology.TIMEOUT_CLOCK_STORE_NAME);
+        emittedTransactions = context.getStateStore(TransactionAggregatorTopology.EMITTED_TRANSACTIONS_STORE_NAME);
+
         // Each punctuation advances the clock by one interval, not by elapsed wall-clock time;
         // a pause of any duration counts as a single interval. This way open transactions don't age while
         // the aggregator is stopped.
@@ -45,8 +52,16 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
         String txId = record.key();
         JsonNode value = record.value();
         String status = value.path("status").asText();
+        long tsMs = extractTsMs(value);
 
         if ("BEGIN".equals(status)) {
+            return;
+        }
+
+        AggregatedTransactionStatus marker = emittedTransactions.fetch(txId, tsMs);
+
+        if (marker != null) {
+            LOG.info("Dropping a message of transaction {}, already emitted as {}", txId, marker);
             return;
         }
 
@@ -56,7 +71,7 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
             current = new OpenTransaction(new HashMap<>(),
                     null,
                     null,
-                    extractTsMs(value),
+                    tsMs,
                     currentClock());
         }
 
@@ -67,11 +82,19 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
         if (isComplete(updated)) {
             openTransactions.delete(txId);
             if (!updated.events().isEmpty()) {
-                context().forward(new Record<>(txId, toAggregatedTransaction(updated, AggregatedTransactionStatus.COMPLETE), updated.tsMs()));
+                emit(txId, updated, AggregatedTransactionStatus.COMPLETE);
             }
         } else {
             openTransactions.put(txId, updated);
         }
+    }
+
+    private void emit(String txId, OpenTransaction transaction, AggregatedTransactionStatus status) {
+        context().forward(new Record<>(txId, toAggregatedTransaction(
+                transaction,
+                status),
+                transaction.tsMs()));
+        emittedTransactions.put(txId, status, transaction.tsMs());
     }
 
     private static AggregatedEvent toAggregatedEvent(JsonNode dataEvent) {
@@ -146,7 +169,7 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
         try (KeyValueIterator<String, OpenTransaction> iterator = openTransactions.all()) {
             while (iterator.hasNext()) {
                 KeyValue<String, OpenTransaction> entry = iterator.next();
-                // A transaction expires when its age is greater than timeout.
+                // A transaction expires when its age is greater than the timeout.
                 // ">" not ">=" because the first punctuation after firstSeen adds
                 // a whole interval, so ">=" could expire a transaction up to
                 // one interval early.
@@ -157,10 +180,7 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
         }
 
         for (KeyValue<String, OpenTransaction> transaction : expiredOpenTransactions) {
-            context().forward(new Record<>(transaction.key,
-                    toAggregatedTransaction(transaction.value,
-                            AggregatedTransactionStatus.INCOMPLETE),
-                    transaction.value.tsMs()));
+            emit(transaction.key, transaction.value, AggregatedTransactionStatus.INCOMPLETE);
             openTransactions.delete(transaction.key);
         }
     }

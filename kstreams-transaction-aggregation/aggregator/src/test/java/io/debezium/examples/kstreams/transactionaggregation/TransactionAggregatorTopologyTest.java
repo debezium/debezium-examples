@@ -7,6 +7,7 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import org.apache.kafka.streams.TestInputTopic;
 import org.apache.kafka.streams.TestOutputTopic;
 import org.apache.kafka.streams.TopologyTestDriver;
+import org.apache.kafka.streams.state.WindowStore;
 import org.apache.kafka.streams.test.TestRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +21,7 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
+import static io.debezium.examples.kstreams.transactionaggregation.TransactionAggregatorTopology.EMITTED_TRANSACTIONS_STORE_NAME;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -338,6 +340,10 @@ class TransactionAggregatorTopologyTest {
         assertEquals("inventory.orders", events.path(1).path("table").asText());
         assertEquals("c", events.path(1).path("op").asText());
         assertEquals(10007L, events.path(1).path("after").path("id").asLong());
+
+        WindowStore<String, AggregatedTransactionStatus> emittedTransactions =
+                driver.getWindowStore(EMITTED_TRANSACTIONS_STORE_NAME);
+        assertEquals(AggregatedTransactionStatus.INCOMPLETE, emittedTransactions.fetch("796", 1793392029458L));
     }
 
     @Test
@@ -425,6 +431,33 @@ class TransactionAggregatorTopologyTest {
 
         assertTrue(value.path("events").isArray());
         assertEquals(0, value.path("events").size());
+    }
+
+    @Test
+    @DisplayName("Drops an event that arrives after its transaction was emitted")
+    void shouldDropEventArrivingAfterItsTransactionWasEmitted() throws IOException {
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "02-customers-update.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "03-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "04-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
+
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        aggregatedOutput.readRecord();
+
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "04-orders-insert.json"));
+
+        assertEquals(0, aggregatedOutput.getQueueSize());
+
+        // Without the marker, the replayed event would open a new transaction, emitted here as INCOMPLETE.
+        advanceByPunctuations(6);
+
+        assertEquals(0, aggregatedOutput.getQueueSize());
+
+        WindowStore<String, AggregatedTransactionStatus> emittedTransactions =
+                driver.getWindowStore(EMITTED_TRANSACTIONS_STORE_NAME);
+        assertEquals(AggregatedTransactionStatus.COMPLETE, emittedTransactions.fetch("796", 1793392029458L));
     }
 
     @Test
