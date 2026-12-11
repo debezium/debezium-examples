@@ -540,25 +540,49 @@ class TransactionAggregatorTopologyTest {
         // Only one transaction is closed: 795 (status COMPLETE), 796 missing one event.
         assertEquals(1, aggregatedOutput.getQueueSize());
 
-        // Transaction 796
+        // Transaction 795.
         TestRecord<String, String> record = aggregatedOutput.readRecord();
         JsonNode value = new ObjectMapper().readTree(record.value());
 
         assertEquals("795", record.key());
         assertEquals("COMPLETE", value.path("status").asText());
 
-        // Advance punctuation till timeout, transaction is closed as INCOMPLETED.
+        // Advance punctuation till timeout, transaction is closed as INCOMPLETE.
         advanceByPunctuations(5);
         assertEquals(0, aggregatedOutput.getQueueSize());
         advanceByPunctuations(1);
         assertEquals(1, aggregatedOutput.getQueueSize());
 
-        // Transaction 795.
+        // Transaction 796.
         record = aggregatedOutput.readRecord();
         value = new ObjectMapper().readTree(record.value());
         assertEquals("796", record.key());
         assertEquals(2L, value.path("received_event_count").asLong());
         assertEquals("INCOMPLETE", value.path("status").asText());
+    }
+
+    @Test
+    @DisplayName("Emits nothing more when BEGIN arrives after its transaction was emitted")
+    void shouldEmitNothingMoreWhenBeginArrivesAfterItsTransaction() throws IOException {
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "02-customers-update.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "03-orders-insert.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "04-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
+
+        // Transaction 796 is closed.
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        TestRecord<String, String> record = aggregatedOutput.readRecord();
+        assertCompleteTransaction796(record);
+
+        // The late BEGIN opens no state.
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
+
+        //Past the timeout. If the late BEGIN had opened a state, it would be emitted here as
+        // INCOMPLETE with no events.
+        advanceByPunctuations(6);
+
+        assertEquals(0, aggregatedOutput.getQueueSize());
     }
 
     private static String readFixtureFromResource(String filePath) throws IOException {
