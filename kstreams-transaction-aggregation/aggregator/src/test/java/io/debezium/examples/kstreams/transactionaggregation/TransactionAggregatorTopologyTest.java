@@ -511,17 +511,54 @@ class TransactionAggregatorTopologyTest {
         WindowStore<String, AggregatedTransactionStatus> emittedTransactions =
                 driver.getWindowStore(EMITTED_TRANSACTIONS_STORE_NAME);
 
-        // Marker of transaction 795 outside retention time window, marker entry discarded.
+        // Marker of transaction 796 outside the marker retention, marker entry discarded.
         assertNull(emittedTransactions.fetch("796", 1793392029458L));
 
         assertEquals(AggregatedTransactionStatus.COMPLETE, emittedTransactions.fetch("795", 1796671811570L));
 
         assertEquals(AggregatedTransactionStatus.COMPLETE, emittedTransactions.fetch("798", 1796672005487L));
 
-        // Marker of transaction 795 still inside retention time window, event discarded.
+        // Marker of transaction 795 still inside the marker retention, event discarded.
         ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "03-orders-insert.json"));
 
         assertEquals(0, aggregatedOutput.getQueueSize());
+    }
+
+    @Test
+    @DisplayName("Emits a newer transaction while an older one still waits for an event")
+    void shouldEmitNewerTransactionWhileOlderOneWaits() throws IOException {
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "02-customers-update.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "03-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
+
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "01-begin.json"));
+        customersInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "02-customers-update.json"));
+        ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "03-orders-insert.json"));
+        transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "04-end.json"));
+
+        // Only one transaction is closed: 795 (status COMPLETE), 796 missing one event.
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        // Transaction 796
+        TestRecord<String, String> record = aggregatedOutput.readRecord();
+        JsonNode value = new ObjectMapper().readTree(record.value());
+
+        assertEquals("795", record.key());
+        assertEquals("COMPLETE", value.path("status").asText());
+
+        // Advance punctuation till timeout, transaction is closed as INCOMPLETED.
+        advanceByPunctuations(5);
+        assertEquals(0, aggregatedOutput.getQueueSize());
+        advanceByPunctuations(1);
+        assertEquals(1, aggregatedOutput.getQueueSize());
+
+        // Transaction 795.
+        record = aggregatedOutput.readRecord();
+        value = new ObjectMapper().readTree(record.value());
+        assertEquals("796", record.key());
+        assertEquals(2L, value.path("received_event_count").asLong());
+        assertEquals("INCOMPLETE", value.path("status").asText());
     }
 
     private static String readFixtureFromResource(String filePath) throws IOException {
