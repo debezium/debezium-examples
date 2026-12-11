@@ -14,8 +14,13 @@ services:
 
   mysql:
     image: quay.io/debezium/example-mysql:${DEBEZIUM_VERSION}
-    ports:
-     - 3306:3306
+    expose:
+     - 3306
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "--protocol=TCP", "-h", "127.0.0.1", "-uroot", "-pdebezium"]
+      interval: 2s
+      timeout: 20s
+      retries: 25
     environment:
      - MYSQL_ROOT_PASSWORD=debezium
      - MYSQL_USER=mysqluser
@@ -23,8 +28,13 @@ services:
 
   postgres:
     image: quay.io/debezium/postgres:9.6
-    ports:
-     - "5432:5432"
+    expose:
+     - 5432
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgresuser", "-d", "inventory"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
     environment:
      - POSTGRES_USER=postgresuser
      - POSTGRES_PASSWORD=postgrespw
@@ -55,24 +65,31 @@ services:
   connect:
     build:
       context: debezium-jdbc
+      args:
+        DEBEZIUM_VERSION: ${DEBEZIUM_VERSION}
     ports:
      - 8083:8083
     depends_on:
-     - kafka
-     - mysql
-     - postgres
+      kafka:
+        condition: service_started
+      mysql:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     environment:
      - BOOTSTRAP_SERVERS=kafka:9092
      - GROUP_ID=1
      - CONFIG_STORAGE_TOPIC=my_connect_configs
      - OFFSET_STORAGE_TOPIC=my_connect_offsets
+     - STATUS_STORAGE_TOPIC=my_connect_statuses
 
   hiking-manager:
     image: debezium/hiking-manager-example:${DEBEZIUM_VERSION}
     build:
       context: debezium-hiking-demo
     depends_on:
-     - mysql
+      mysql:
+        condition: service_healthy
     ports:
      - 8080:8080
 

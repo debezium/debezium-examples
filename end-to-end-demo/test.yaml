@@ -1,0 +1,100 @@
+name: end-to-end-demo
+description: Tests WildFly hiking-manager app, Debezium MySQL CDC, and Thorntail WebSocket consumer
+env_file: ../.env
+
+steps:
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Build debezium-hiking-demo WAR
+    type: local_exec
+    command: mvn clean package -f debezium-hiking-demo/pom.xml -DskipTests -B
+
+  - name: Build debezium-thorntail-demo fat JAR
+    type: local_exec
+    command: mvn clean package -f debezium-thorntail-demo/pom.xml -DskipTests -B
+
+  - name: Build docker images
+    type: docker_compose_build
+    services:
+      - connect
+      - hiking-manager
+      - thorntail
+
+  - name: Start services
+    type: docker_compose_up
+    detach: true
+    services:
+      - kafka
+      - mysql
+      - postgres
+      - connect
+      - hiking-manager
+      - thorntail
+
+  - name: Wait for Kafka Connect to be ready
+    type: http_wait
+    url: http://localhost:8083/connectors
+    expected_status: 200
+    timeout_seconds: 180
+
+  - name: Wait for hiking-manager WildFly UI to be ready
+    type: http_wait
+    url: http://localhost:8080/hikr-1.0-SNAPSHOT/hikes.html
+    expected_status: 200
+    timeout_seconds: 120
+
+  - name: Wait for Thorntail WebSocket server to be ready
+    type: wait_for_log
+    service: thorntail
+    expected_content: Thorntail is Ready
+    timeout_seconds: 180
+
+  - name: Register Debezium MySQL source connector (JSON)
+    type: http_post
+    url: http://localhost:8083/connectors
+    body_file: register-hiking-connector-json.json
+    expected_status:
+      - 200
+      - 201
+
+  - name: Wait for connector to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/hiking-connector-json/status
+    expected_json_path: connector.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Wait for connector task to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/hiking-connector-json/status
+    expected_json_path: tasks.0.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Populate sample hikes via hiking-manager admin endpoint
+    type: http_wait
+    url: http://localhost:8080/hikr-1.0-SNAPSHOT/hiking-manager/admin/populate
+    expected_status:
+      - 200
+      - 204
+    timeout_seconds: 30
+
+  - name: Verify Hike CDC topic receives populated records
+    type: kafka_consume
+    topic: dbserver1_inventory_Hike_json
+    expected_content:
+      - Calenzana
+    timeout_seconds: 60
+
+  - name: Verify Thorntail web UI endpoint is accessible
+    type: http_wait
+    url: http://localhost:8079/
+    expected_status: 200
+    timeout_seconds: 30
+
+cleanup:
+  - name: Shut down containers
+    type: docker_compose_down
+    volumes: true
