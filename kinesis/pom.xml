@@ -23,9 +23,12 @@
         <table.include.list>inventory.customers</table.include.list>
 
         <kinesis.region>eu-central-1</kinesis.region>
+        <kinesis.endpoint></kinesis.endpoint>
 
         <mysql.init.timeout>30000</mysql.init.timeout>
 
+        <!-- Align kafka-clients with debezium-embedded 3.7.1.Final's connect-runtime (4.3.1) -->
+        <version.kafka>4.3.1</version.kafka>
         <version.kinesis.client>1.14.8</version.kinesis.client>
         <version.jackson>2.13.2</version.jackson>
         <version.plugin.docker>0.31.0</version.plugin.docker>
@@ -68,6 +71,11 @@
             <dependency>
                 <groupId>com.amazonaws</groupId>
                 <artifactId>amazon-kinesis-client</artifactId>
+            </dependency>
+            <dependency>
+                <groupId>org.slf4j</groupId>
+                <artifactId>slf4j-reload4j</artifactId>
+                <version>2.0.17</version>
             </dependency>
     </dependencies>
     <build>
@@ -119,6 +127,10 @@
                         <systemProperty>
                             <key>kinesis.region</key>
                             <value>${kinesis.region}</value>
+                        </systemProperty>
+                        <systemProperty>
+                            <key>kinesis.endpoint</key>
+                            <value>${kinesis.endpoint}</value>
                         </systemProperty>
                     </systemProperties>
                 </configuration>

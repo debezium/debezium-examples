@@ -22,7 +22,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.amazonaws.auth.AWSCredentialsProvider;
+import com.amazonaws.auth.AWSStaticCredentialsProvider;
+import com.amazonaws.auth.BasicAWSCredentials;
 import com.amazonaws.auth.profile.ProfileCredentialsProvider;
+import com.amazonaws.client.builder.AwsClientBuilder;
 import com.amazonaws.services.kinesis.AmazonKinesis;
 import com.amazonaws.services.kinesis.AmazonKinesisClientBuilder;
 import com.amazonaws.services.kinesis.model.PutRecordRequest;
@@ -40,6 +43,7 @@ public class ChangeDataSender implements Runnable {
 
     private static final String APP_NAME = "kinesis";
     private static final String KINESIS_REGION_CONF_NAME = "kinesis.region";
+    private static final String KINESIS_ENDPOINT_CONF_NAME = "kinesis.endpoint";
 
     private final Configuration config;
     private final JsonConverter valueConverter;
@@ -65,13 +69,23 @@ public class ChangeDataSender implements Runnable {
         valueConverter.configure(config.asMap(), false);
 
         final String regionName = config.getString(KINESIS_REGION_CONF_NAME);
+        final String endpoint = config.getString(KINESIS_ENDPOINT_CONF_NAME);
 
-        final AWSCredentialsProvider credentialsProvider = new ProfileCredentialsProvider("default");
-
-        kinesisClient = AmazonKinesisClientBuilder.standard()
-                .withCredentials(credentialsProvider)
-                .withRegion(regionName)
-                .build();
+        if (endpoint != null && !endpoint.isBlank()) {
+            final AWSCredentialsProvider credentialsProvider = new AWSStaticCredentialsProvider(
+                    new BasicAWSCredentials("test", "test"));
+            kinesisClient = AmazonKinesisClientBuilder.standard()
+                    .withCredentials(credentialsProvider)
+                    .withEndpointConfiguration(new AwsClientBuilder.EndpointConfiguration(endpoint, regionName))
+                    .build();
+        }
+        else {
+            final AWSCredentialsProvider credentialsProvider = new ProfileCredentialsProvider("default");
+            kinesisClient = AmazonKinesisClientBuilder.standard()
+                    .withCredentials(credentialsProvider)
+                    .withRegion(regionName)
+                    .build();
+        }
     }
 
     @Override

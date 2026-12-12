@@ -1,0 +1,99 @@
+name: kinesis
+description: Tests Debezium Embedded MySQL CDC streaming change events to Amazon Kinesis (LocalStack)
+env_file: ../.env
+compose_file: docker-compose.yaml
+
+steps:
+  - name: Set non-colliding host ports for MySQL and LocalStack
+    type: env_override
+    vars:
+      MYSQL_PORT: "13306"
+      LOCALSTACK_PORT: "14566"
+
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Remove any stale sender log
+    type: local_exec
+    command: rm -f sender.log
+
+  - name: Start MySQL and LocalStack services
+    type: docker_compose_up
+    detach: true
+
+  - name: Wait for MySQL to be ready
+    type: wait_for_log
+    service: mysql
+    expected_content: "port: 3306  MySQL Community Server"
+    timeout_seconds: 120
+
+  - name: Wait for LocalStack to be ready
+    type: wait_for_log
+    service: localstack
+    expected_content: "Ready."
+    timeout_seconds: 120
+
+  - name: Create Kinesis stream in LocalStack
+    type: docker_compose_exec
+    service: localstack
+    command: awslocal kinesis create-stream --stream-name kinesis.inventory.customers --shard-count 1 && awslocal kinesis wait stream-exists --stream-name kinesis.inventory.customers
+
+  - name: Run ChangeDataSender and verify snapshot and streaming CDC events in Kinesis
+    type: local_exec
+    command: |
+      mvn exec:java -B -Ddatabase.port=13306 -Dkinesis.endpoint=http://localhost:14566 > sender.log 2>&1 &
+      MPID=$!
+
+      check_kinesis() {
+        local needle="$1"
+        local iter
+        iter=$(docker compose --env-file ../.env -f docker-compose.yaml exec -T localstack awslocal kinesis get-shard-iterator --stream-name kinesis.inventory.customers --shard-id shardId-000000000000 --shard-iterator-type TRIM_HORIZON --query 'ShardIterator' --output text)
+        for _ in $(seq 1 30); do
+          if ! kill -0 $MPID 2>/dev/null; then
+            return 1
+          fi
+          local out
+          out=$(docker compose --env-file ../.env -f docker-compose.yaml exec -T localstack awslocal kinesis get-records --shard-iterator "$iter" --output json)
+          if printf '%s\n' "$out" | python3 -c "import sys,json,base64; d=json.loads(sys.stdin.read()); recs=[base64.b64decode(r['Data']).decode('utf-8','replace') for r in d.get('Records',[])]; sys.exit(0 if any('$needle' in r for r in recs) else 1)"; then
+            return 0
+          fi
+          iter=$(printf '%s\n' "$out" | python3 -c "import sys,json; print(json.loads(sys.stdin.read()).get('NextShardIterator',''))")
+          if [ -z "$iter" ]; then
+            break
+          fi
+          sleep 2
+        done
+        return 1
+      }
+
+      if ! check_kinesis "Sally"; then
+        kill -TERM $MPID 2>/dev/null || true
+        wait $MPID 2>/dev/null || true
+        cat sender.log
+        echo "Timed out waiting for snapshot record Sally in Kinesis"
+        exit 1
+      fi
+
+      docker compose --env-file ../.env -f docker-compose.yaml exec -T mysql mysql -uroot -pdebezium inventory -e "UPDATE customers SET first_name = 'Sarah' WHERE id = 1001;"
+
+      if ! check_kinesis "Sarah"; then
+        kill -TERM $MPID 2>/dev/null || true
+        wait $MPID 2>/dev/null || true
+        cat sender.log
+        echo "Timed out waiting for streaming update record Sarah in Kinesis"
+        exit 1
+      fi
+
+      kill -TERM $MPID 2>/dev/null || true
+      wait $MPID 2>/dev/null || true
+      echo "Verified Sally (snapshot) and Sarah (streaming update) in Kinesis stream"
+
+cleanup:
+  - name: Shut down containers
+    type: docker_compose_down
+    volumes: true
+
+  - name: Remove temporary sender log
+    type: local_exec
+    command: rm -f sender.log
