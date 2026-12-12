@@ -1,0 +1,99 @@
+name: debezium-server-mysql-redis-pubsub
+description: Tests Debezium Server MySQL CDC with Redis offset/schema history and Pub/Sub emulator sink
+env_file: ../../.env
+compose_file: docker-compose.yml
+
+steps:
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Build pubsub_tools image
+    type: docker_compose_build
+    services:
+      - pubsub_tools
+
+  - name: Start MySQL, Redis, and Pub/Sub emulator services
+    type: docker_compose_up
+    detach: true
+    services:
+      - mysql
+      - redis
+      - pubsub
+
+  - name: Wait for MySQL to be ready
+    type: wait_for_log
+    service: mysql
+    expected_content: "port: 3306  MySQL Community Server"
+    timeout_seconds: 120
+
+  - name: Wait for Redis to be ready
+    type: wait_for_log
+    service: redis
+    expected_content: "Ready to accept connections"
+    timeout_seconds: 60
+
+  - name: Wait for Pub/Sub emulator to be ready
+    type: wait_for_log
+    service: pubsub
+    expected_content: "Server started, listening on 8085"
+    timeout_seconds: 60
+
+  - name: Create Pub/Sub topics and pull subscription
+    type: local_exec
+    command: |
+      docker compose --env-file ../../.env run --rm pubsub_tools python publisher.py debezium-tutorial-local create tutorial
+      docker compose --env-file ../../.env run --rm pubsub_tools python publisher.py debezium-tutorial-local create tutorial.inventory.customers
+      docker compose --env-file ../../.env run --rm pubsub_tools python subscriber.py debezium-tutorial-local create tutorial.inventory.customers customers-pull-sub
+
+  - name: Start Debezium Server
+    type: docker_compose_up
+    detach: true
+    services:
+      - debezium-server-mysql
+
+  - name: Wait for Debezium Server health endpoint
+    type: http_wait
+    url: http://localhost:8080/q/health/ready
+    expected_status: 200
+    timeout_seconds: 120
+
+  - name: Wait for Debezium Server binlog streaming
+    type: wait_for_log
+    service: debezium-server-mysql
+    expected_content: "Connected to binlog"
+    timeout_seconds: 120
+
+  - name: Verify snapshot CDC message in Pub/Sub subscription
+    type: local_exec
+    command: |
+      for i in $(seq 1 15); do
+        OUT=$(docker compose --env-file ../../.env run --rm pubsub_tools python -c "from google.cloud import pubsub_v1; c = pubsub_v1.SubscriberClient(); s = c.subscription_path('debezium-tutorial-local', 'customers-pull-sub'); r = c.pull(request={'subscription': s, 'max_messages': 20}, timeout=5); ack_ids = [m.ack_id for m in r.received_messages]; [print(m.message.data.decode('utf-8')) for m in r.received_messages]; ack_ids and c.acknowledge(request={'subscription': s, 'ack_ids': ack_ids})" 2>&1 || true)
+        if printf '%s' "$OUT" | grep -q "Sally"; then
+          echo "Found Sally in Pub/Sub messages"
+          exit 0
+        fi
+        sleep 2
+      done
+      echo "$OUT"
+      exit 1
+
+  - name: Update customer record in MySQL and verify streaming CDC message in Pub/Sub
+    type: local_exec
+    command: |
+      docker compose --env-file ../../.env exec -T mysql mysql -uroot -pdebezium inventory -e "UPDATE customers SET first_name = 'Sarah' WHERE id = 1001;"
+      for i in $(seq 1 15); do
+        OUT=$(docker compose --env-file ../../.env run --rm pubsub_tools python -c "from google.cloud import pubsub_v1; c = pubsub_v1.SubscriberClient(); s = c.subscription_path('debezium-tutorial-local', 'customers-pull-sub'); r = c.pull(request={'subscription': s, 'max_messages': 20}, timeout=5); ack_ids = [m.ack_id for m in r.received_messages]; [print(m.message.data.decode('utf-8')) for m in r.received_messages]; ack_ids and c.acknowledge(request={'subscription': s, 'ack_ids': ack_ids})" 2>&1 || true)
+        if printf '%s' "$OUT" | grep -q "Sarah"; then
+          echo "Found Sarah in Pub/Sub messages"
+          exit 0
+        fi
+        sleep 2
+      done
+      echo "$OUT"
+      exit 1
+
+cleanup:
+  - name: Shut down containers
+    type: docker_compose_down
+    volumes: true
