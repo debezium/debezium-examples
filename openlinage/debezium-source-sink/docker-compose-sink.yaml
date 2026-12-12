@@ -2,7 +2,15 @@ services:
   kafka:
     image: quay.io/debezium/kafka:${DEBEZIUM_VERSION}
     ports:
-     - 9092:9092
+      - 9092:9092
+      - 9093:9093
+    environment:
+      - CLUSTER_ID=oh-sxaDRTcyAr6pFRbXyzA
+      - NODE_ID=1
+      - NODE_ROLE=combined
+      - KAFKA_CONTROLLER_QUORUM_VOTERS=1@kafka:9093
+      - KAFKA_LISTENERS=PLAINTEXT://kafka:9092,CONTROLLER://kafka:9093
+      - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092
   connect:
     image: debezium/connect-openlineage
     build:
@@ -11,7 +19,7 @@ services:
         DEBEZIUM_VERSION: ${DEBEZIUM_VERSION}
     ports:
      - 8083:8083
-    links:
+    depends_on:
      - kafka
      - postgres
     environment:
@@ -22,16 +30,16 @@ services:
      - STATUS_STORAGE_TOPIC=my_connect_statuses
   postgres:
     image: quay.io/debezium/example-postgres:${DEBEZIUM_VERSION}
-    ports:
-     - 5432:5432
+    expose:
+     - "5432"
     environment:
      - POSTGRES_USER=postgres
      - POSTGRES_PASSWORD=postgres
   mongodb:
     image: &mongodb-image quay.io/debezium/example-mongodb:${DEBEZIUM_VERSION}
     hostname: &mongodb-hostname mongodb
-    ports:
-      - 27017:27017
+    expose:
+      - "27017"
     environment:
       MONGODB_USER: debezium
       MONGODB_PASSWORD: dbz

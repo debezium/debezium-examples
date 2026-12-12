@@ -1,0 +1,66 @@
+name: openlineage-source-sink
+description: Tests Debezium PostgreSQL source and MongoDB sink connectors with OpenLineage SMT enabled
+env_file: ../../.env
+compose_file: docker-compose-sink.yaml
+
+steps:
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Build Kafka Connect OpenLineage image
+    type: docker_compose_build
+    services:
+      - connect
+
+  - name: Start Kafka, Connect, Postgres, and MongoDB services
+    type: docker_compose_up
+    detach: true
+
+  - name: Wait for Kafka Connect REST API to be ready
+    type: http_wait
+    url: http://localhost:8083/connectors
+    expected_status: 200
+    timeout_seconds: 180
+
+  - name: Register PostgreSQL source connector with OpenLineage
+    type: http_post
+    url: http://localhost:8083/connectors
+    body_file: postgres-connector-openlineage.json
+    expected_status:
+      - 200
+      - 201
+
+  - name: Wait for PostgreSQL source connector and task to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/inventory-connector-postgres/status
+    expected_json_path: tasks.0.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Register MongoDB sink connector with OpenLineage
+    type: http_post
+    url: http://localhost:8083/connectors
+    body_file: mongodb-connector-openlineage.json
+    expected_status:
+      - 200
+      - 201
+
+  - name: Wait for MongoDB sink connector and task to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/mongodb-sink/status
+    expected_json_path: tasks.0.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Verify CDC event in products topic
+    type: kafka_consume
+    topic: inventory.inventory.products
+    expected_content:
+      - "scooter"
+    timeout_seconds: 90
+
+cleanup:
+  - name: Shut down containers
+    type: docker_compose_down
+    volumes: true
