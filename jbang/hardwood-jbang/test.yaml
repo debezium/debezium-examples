@@ -1,0 +1,90 @@
+name: jbang-hardwood
+description: Tests JBang Debezium Quarkus PostgreSQL CDC pipeline writing snapshot rows to Parquet via Hardwood
+compose_file: docker-compose.yaml
+
+steps:
+  - name: Set non-colliding PostgreSQL port for host-side JBang execution
+    type: env_override
+    vars:
+      POSTGRES_PORT: "15432"
+
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Remove any stale local output
+    type: local_exec
+    command: rm -rf parquet-output jbang.log
+
+  - name: Start PostgreSQL service
+    type: docker_compose_up
+    detach: true
+
+  - name: Wait for PostgreSQL to be ready
+    type: wait_for_log
+    service: postgres
+    expected_content: "database system is ready to accept connections"
+    timeout_seconds: 60
+
+  - name: Run JBang DebeziumParquet pipeline until initial_only snapshot completes
+    type: local_exec
+    command: |
+      export PATH="$HOME/.jbang/bin:$PATH"
+      for attempt in 1 2 3 4; do
+        if jbang build DebeziumParquet.java; then
+          break
+        fi
+        if [ "$attempt" -eq 4 ]; then
+          echo "JBang dependency resolution/build failed after 4 attempts"
+          exit 1
+        fi
+        echo "JBang build failed (attempt $attempt), retrying in 10s..."
+        sleep 10
+      done
+      rm -f jbang.log
+      jbang DebeziumParquet.java > jbang.log 2>&1 &
+      JPID=$!
+      for i in $(seq 1 60); do
+        if grep -q "Streaming is disabled for snapshot mode initial_only" jbang.log 2>/dev/null; then
+          sleep 2
+          kill -TERM $JPID 2>/dev/null || true
+          wait $JPID 2>/dev/null || true
+          cat jbang.log
+          exit 0
+        fi
+        if ! kill -0 $JPID 2>/dev/null; then
+          cat jbang.log
+          echo "JBang exited unexpectedly"
+          exit 1
+        fi
+        sleep 2
+      done
+      kill -TERM $JPID 2>/dev/null || true
+      wait $JPID 2>/dev/null || true
+      cat jbang.log
+      echo "Timed out waiting for DebeziumParquet snapshot"
+      exit 1
+
+  - name: Verify customers.parquet was generated with expected Parquet magic bytes and customer rows
+    type: local_exec
+    command: |
+      python3 -c '
+      from pathlib import Path
+      p = Path("parquet-output/customers.parquet")
+      assert p.exists(), f"Missing {p}"
+      data = p.read_bytes()
+      assert len(data) > 100, f"Parquet file too small: {len(data)}"
+      assert data[:4] == b"PAR1" and data[-4:] == b"PAR1", "Invalid Parquet magic header/footer"
+      for name in [b"Alice", b"Bob", b"Charlie"]:
+          assert name in data, f"Missing {name} in {p}"
+      print(f"Verified {p} ({len(data)} bytes) with PAR1 magic and Alice, Bob, Charlie")
+      '
+
+cleanup:
+  - name: Shut down containers
+    type: docker_compose_down
+    volumes: true
+
+  - name: Clean up generated Parquet output and logs
+    type: local_exec
+    command: rm -rf parquet-output jbang.log

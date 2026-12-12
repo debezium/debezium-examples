@@ -2,7 +2,7 @@ services:
   postgres:
     image: quay.io/debezium/postgres:18
     ports:
-      - 5432:5432
+      - ${POSTGRES_PORT:-5432}:5432
     environment:
       - POSTGRES_USER=debezium
       - POSTGRES_PASSWORD=dbz
