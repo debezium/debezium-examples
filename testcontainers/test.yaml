@@ -1,0 +1,6 @@
+name: testcontainers
+description: Runs DebeziumContainerTest using Testcontainers (Strimzi Kafka, PostgreSQL, Debezium Connect)
+steps:
+  - name: Run DebeziumContainerTest via Maven
+    type: local_exec
+    command: mvn test -B
