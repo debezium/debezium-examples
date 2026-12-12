@@ -1,0 +1,35 @@
+name: Build [data-replication]
+
+on:
+  push:
+    paths:
+      - 'data-replication/**'
+      - '.github/workflows/data-replication-workflow.yml'
+      - 'scripts/run-example-test.py'
+      - '.env'
+  pull_request:
+    paths:
+      - 'data-replication/**'
+      - '.github/workflows/data-replication-workflow.yml'
+      - 'scripts/run-example-test.py'
+      - '.env'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python dependencies
+        run: pip install pyyaml requests
+
+      - name: Run data-replication/debezium-server test
+        run: python scripts/run-example-test.py data-replication/debezium-server
+
+      - name: Run data-replication/debezium-server-native test
+        run: python scripts/run-example-test.py data-replication/debezium-server-native

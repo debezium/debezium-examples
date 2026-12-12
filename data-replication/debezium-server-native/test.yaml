@@ -1,0 +1,67 @@
+name: data-replication-debezium-server-native
+description: Tests Kafka-less PostgreSQL to Redis replication via Debezium Server Native
+env_file: ../../.env
+compose_file: infrastructure-compose.yaml
+
+steps:
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Remove any leftover Debezium Server Native container
+    type: local_exec
+    command: docker rm -f inventory-pipeline-native >/dev/null 2>&1 || true
+
+  - name: Start PostgreSQL and Redis services
+    type: docker_compose_up
+    detach: true
+
+  - name: Wait for PostgreSQL to be ready
+    type: wait_for_log
+    service: postgres
+    expected_content: "database system is ready to accept connections"
+    timeout_seconds: 60
+
+  - name: Wait for Redis to be ready
+    type: wait_for_log
+    service: redis
+    expected_content: "Ready to accept connections"
+    timeout_seconds: 60
+
+  - name: Start Debezium Server Native with Redis sink
+    type: local_exec
+    command: |
+      docker run --name inventory-pipeline-native -d \
+        -v "$(pwd)/application.properties:/debezium/config/application.properties:z" \
+        -p 8080:8080 \
+        --network debezium-native-backend \
+        quay.io/debezium/server-native:nightly
+
+  - name: Wait for Debezium Server Native health endpoint
+    type: http_wait
+    url: http://localhost:8080/q/health/ready
+    expected_status: 200
+    timeout_seconds: 120
+
+  - name: Verify replicated customer stream in Redis
+    type: local_exec
+    command: |
+      for i in $(seq 1 30); do
+        OUT=$(docker compose --env-file ../../.env -f infrastructure-compose.yaml exec -T redis redis-cli XRANGE migration.inventory.customers - + 2>/dev/null || true)
+        if printf '%s' "$OUT" | grep -q "Sally"; then
+          echo "$OUT"
+          exit 0
+        fi
+        sleep 2
+      done
+      echo "Timed out waiting for Sally in Redis stream migration.inventory.customers"
+      exit 1
+
+cleanup:
+  - name: Stop Debezium Server Native container
+    type: local_exec
+    command: docker rm -f inventory-pipeline-native >/dev/null 2>&1 || true
+
+  - name: Shut down database and Redis containers
+    type: docker_compose_down
+    volumes: true

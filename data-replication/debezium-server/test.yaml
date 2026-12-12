@@ -1,0 +1,67 @@
+name: data-replication-debezium-server
+description: Tests Kafka-less PostgreSQL to MySQL replication via Debezium Server JDBC sink
+env_file: ../../.env
+compose_file: infrastructure-compose.yaml
+
+steps:
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Remove any leftover Debezium Server container
+    type: local_exec
+    command: docker rm -f inventory-pipeline-jdbc >/dev/null 2>&1 || true
+
+  - name: Start PostgreSQL and MySQL databases
+    type: docker_compose_up
+    detach: true
+
+  - name: Wait for PostgreSQL to be ready
+    type: wait_for_log
+    service: postgres
+    expected_content: "database system is ready to accept connections"
+    timeout_seconds: 60
+
+  - name: Wait for MySQL to be ready
+    type: wait_for_log
+    service: mysql
+    expected_content: "port: 3306  MySQL Community Server"
+    timeout_seconds: 120
+
+  - name: Start Debezium Server with JDBC sink
+    type: local_exec
+    command: |
+      docker run --name inventory-pipeline-jdbc -d \
+        -v "$(pwd)/application.properties:/debezium/config/application.properties:z" \
+        -p 8080:8080 \
+        --network debezium-jdbc-backend \
+        quay.io/debezium/server:${DEBEZIUM_VERSION}
+
+  - name: Wait for Debezium Server health endpoint
+    type: http_wait
+    url: http://localhost:8080/q/health/ready
+    expected_status: 200
+    timeout_seconds: 120
+
+  - name: Verify replicated customers table in MySQL
+    type: local_exec
+    command: |
+      for i in $(seq 1 30); do
+        OUT=$(docker compose --env-file ../../.env -f infrastructure-compose.yaml exec -T mysql mysql -uroot -pdebezium target_db -e "SELECT * FROM migration_inventory_customers;" 2>/dev/null || true)
+        if printf '%s' "$OUT" | grep -q "Sally"; then
+          echo "$OUT"
+          exit 0
+        fi
+        sleep 2
+      done
+      echo "Timed out waiting for Sally in MySQL target_db.migration_inventory_customers"
+      exit 1
+
+cleanup:
+  - name: Stop Debezium Server container
+    type: local_exec
+    command: docker rm -f inventory-pipeline-jdbc >/dev/null 2>&1 || true
+
+  - name: Shut down database containers
+    type: docker_compose_down
+    volumes: true
