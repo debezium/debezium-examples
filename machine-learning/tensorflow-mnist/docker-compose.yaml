@@ -34,8 +34,8 @@ services:
     image: debezium/postgres-mnist
     build:
       context: ./postgres
-    ports:
-     - 5432:5432
+    expose:
+     - "5432"
     environment:
      - POSTGRES_USER=postgres
      - POSTGRES_PASSWORD=postgres
@@ -45,7 +45,7 @@ services:
     build:
       context: ./tensorflow
       args:
-        TENSORFLOW_VERSION: ${TENSORFLOW_VERSION}
+        TENSORFLOW_VERSION: ${TENSORFLOW_VERSION:-2.15.0}
     ports:
       - 8888:8888
     depends_on:

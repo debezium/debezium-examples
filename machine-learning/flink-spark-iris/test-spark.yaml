@@ -1,0 +1,72 @@
+name: spark-iris
+description: Tests Debezium PostgreSQL CDC streaming Iris data into Apache Spark Streaming K-Means
+env_file: ../../.env
+compose_file: docker-compose-spark.yaml
+
+steps:
+  - name: Generate Iris train and test SQL files
+    type: local_exec
+    command: python3 iris2sql.py
+
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Build Postgres and Spark Docker images
+    type: docker_compose_build
+    services:
+      - postgres
+      - spark
+
+  - name: Start Kafka, Connect, Postgres, and Spark services
+    type: docker_compose_up
+    detach: true
+
+  - name: Wait for Kafka Connect REST API to be ready
+    type: http_wait
+    url: http://localhost:8083/connectors
+    expected_status: 200
+    timeout_seconds: 180
+
+  - name: Register Debezium PostgreSQL source connector for Spark
+    type: http_post
+    url: http://localhost:8083/connectors
+    body_file: register-postgres-spark.json
+    expected_status:
+      - 200
+      - 201
+
+  - name: Wait for connector to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/iris-connector-spark/status
+    expected_json_path: connector.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Wait for connector task to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/iris-connector-spark/status
+    expected_json_path: tasks.0.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Load Iris test and additional training rows into PostgreSQL
+    type: local_exec
+    command: |
+      docker compose --env-file ../../.env -f docker-compose-spark.yaml exec -T postgres psql -U postgres < postgres/iris_test.sql
+      docker compose --env-file ../../.env -f docker-compose-spark.yaml exec -T postgres psql -U postgres < postgres/iris_train2.sql
+
+  - name: Verify Spark Streaming K-Means predictions in logs
+    type: wait_for_log
+    service: spark
+    expected_content: ".0,"
+    timeout_seconds: 120
+
+cleanup:
+  - name: Shut down containers
+    type: docker_compose_down
+    volumes: true
+
+  - name: Remove generated SQL files
+    type: local_exec
+    command: rm -f postgres/iris_train1.sql postgres/iris_train2.sql postgres/iris_test.sql
