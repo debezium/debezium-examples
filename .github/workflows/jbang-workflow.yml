@@ -1,0 +1,52 @@
+name: Build [jbang]
+
+on:
+  push:
+    paths:
+      - 'jbang/**'
+      - '.github/workflows/jbang-workflow.yml'
+      - 'scripts/run-example-test.py'
+  pull_request:
+    paths:
+      - 'jbang/**'
+      - '.github/workflows/jbang-workflow.yml'
+      - 'scripts/run-example-test.py'
+      - '.env'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Cache Maven and JBang repositories
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.jbang/cache
+          key: ${{ runner.os }}-jbang-${{ hashFiles('jbang/hardwood-jbang/DebeziumParquet.java') }}
+          restore-keys: |
+            ${{ runner.os }}-jbang-
+
+      - name: Set up JBang
+        run: |
+          curl -Ls https://sh.jbang.dev | bash -s - app setup
+          echo "$HOME/.jbang/bin" >> $GITHUB_PATH
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python dependencies
+        run: pip install pyyaml requests
+
+      - name: Run jbang/hardwood-jbang test
+        run: python scripts/run-example-test.py jbang/hardwood-jbang
