@@ -1,0 +1,52 @@
+name: offset-editor
+description: Builds offset-editor shaded JAR and verifies CLI reading/updating serialized Debezium offset files
+steps:
+  - name: Build offset-editor shaded JAR
+    type: local_exec
+    command: mvn clean package -B
+
+  - name: Create sample offset file, run offset-editor CLI, and verify updated offset output
+    type: local_exec
+    command: |
+      cat <<'EOF' > VerifyOffset.java
+      import java.io.*;
+      import java.nio.charset.StandardCharsets;
+      import java.util.*;
+      public class VerifyOffset {
+          public static void main(String[] args) throws Exception {
+              if ("write".equals(args[0])) {
+                  HashMap<byte[], byte[]> map = new HashMap<>();
+                  map.put(args[2].getBytes(StandardCharsets.US_ASCII), args[3].getBytes(StandardCharsets.US_ASCII));
+                  try (ObjectOutputStream oos = new ObjectOutputStream(new FileOutputStream(args[1]))) {
+                      oos.writeObject(map);
+                  }
+              } else if ("verify".equals(args[0])) {
+                  try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(args[1]))) {
+                      @SuppressWarnings("unchecked")
+                      Map<byte[], byte[]> map = (Map<byte[], byte[]>) ois.readObject();
+                      String val = null;
+                      for (Map.Entry<byte[], byte[]> e : map.entrySet()) {
+                          if (new String(e.getKey(), StandardCharsets.US_ASCII).equals(args[2])) {
+                              val = new String(e.getValue(), StandardCharsets.US_ASCII);
+                          }
+                      }
+                      if (!args[3].equals(val)) {
+                          throw new AssertionError("Expected " + args[3] + " but got " + val);
+                      }
+                      System.out.println("Verified updated offset: " + val);
+                  }
+              }
+          }
+      }
+      EOF
+      KEY='["inventory",{"server":"mysql"}]'
+      OLD_VAL='{"file":"mysql-bin.000003","pos":154}'
+      NEW_VAL='{"file":"mysql-bin.000004","pos":999}'
+      java VerifyOffset.java write offsets-in.dat "$KEY" "$OLD_VAL"
+      java -jar target/offset-editor-1.0-SNAPSHOT-shaded.jar offsets-in.dat offsets-out.dat "$KEY" "$NEW_VAL"
+      java VerifyOffset.java verify offsets-out.dat "$KEY" "$NEW_VAL"
+
+cleanup:
+  - name: Remove temporary test files
+    type: local_exec
+    command: rm -f VerifyOffset.java offsets-in.dat offsets-out.dat
