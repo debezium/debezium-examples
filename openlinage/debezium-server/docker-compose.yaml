@@ -1,15 +1,23 @@
 services:
   postgres:
     image: quay.io/debezium/example-postgres:${DEBEZIUM_VERSION}
-    ports:
-      - "5432:5432"
+    expose:
+      - "5432"
     environment:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
   kafka:
     image: quay.io/debezium/kafka:${DEBEZIUM_VERSION}
     ports:
-      - "9092:9092"
+      - 9092:9092
+      - 9093:9093
+    environment:
+      - CLUSTER_ID=oh-sxaDRTcyAr6pFRbXyzA
+      - NODE_ID=1
+      - NODE_ROLE=combined
+      - KAFKA_CONTROLLER_QUORUM_VOTERS=1@kafka:9093
+      - KAFKA_LISTENERS=PLAINTEXT://kafka:9092,CONTROLLER://kafka:9093
+      - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092
   debezium-server:
     image: debezium/debezium-server
     build:
@@ -20,6 +28,6 @@ services:
       - "8080:8080"
     volumes:
       - ./config:/debezium/config
-    links:
+    depends_on:
       - kafka
       - postgres

@@ -1,0 +1,64 @@
+name: openlineage-flink
+description: Tests Debezium PostgreSQL CDC with OpenLineage feeding Apache Flink order shipping processor
+env_file: ../../.env
+compose_file: docker-compose-flink.yaml
+
+steps:
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Build Connect and Flink OpenLineage images
+    type: docker_compose_build
+    services:
+      - connect
+      - jobmanager
+      - taskmanager
+
+  - name: Start Kafka, Connect, Postgres, and Flink services
+    type: docker_compose_up
+    detach: true
+
+  - name: Wait for Kafka Connect REST API to be ready
+    type: http_wait
+    url: http://localhost:8083/connectors
+    expected_status: 200
+    timeout_seconds: 180
+
+  - name: Wait for Flink JobManager UI to be ready
+    type: http_wait
+    url: http://localhost:8081/overview
+    expected_status: 200
+    timeout_seconds: 120
+
+  - name: Register PostgreSQL source connector with OpenLineage
+    type: http_post
+    url: http://localhost:8083/connectors
+    body_file: postgres-connector-openlineage.json
+    expected_status:
+      - 200
+      - 201
+
+  - name: Wait for PostgreSQL source connector task to be RUNNING
+    type: http_wait
+    url: http://localhost:8083/connectors/inventory-connector-postgres/status
+    expected_json_path: tasks.0.state
+    expected_value: RUNNING
+    timeout_seconds: 60
+
+  - name: Submit Flink OrderShippingProcessor job
+    type: docker_compose_exec
+    service: jobmanager
+    command: /opt/flink/bin/flink run -d -c io.debezium.examples.openlineage.OrderShippingProcessor /opt/flink/flink-order-processor-1.0-SNAPSHOT.jar
+
+  - name: Verify CDC event in orders topic
+    type: kafka_consume
+    topic: inventory.inventory.orders
+    expected_content:
+      - "10001"
+    timeout_seconds: 90
+
+cleanup:
+  - name: Shut down containers
+    type: docker_compose_down
+    volumes: true

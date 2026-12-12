@@ -1,0 +1,43 @@
+name: openlineage-debezium-server
+description: Tests Debezium Server PostgreSQL CDC emitting OpenLineage events to console log and CDC events to Kafka
+env_file: ../../.env
+compose_file: docker-compose.yaml
+
+steps:
+  - name: Ensure clean state before starting
+    type: docker_compose_down
+    volumes: true
+
+  - name: Build Debezium Server OpenLineage image
+    type: docker_compose_build
+    services:
+      - debezium-server
+
+  - name: Start Postgres, Kafka, and Debezium Server
+    type: docker_compose_up
+    detach: true
+
+  - name: Wait for Debezium Server health endpoint
+    type: http_wait
+    url: http://localhost:8080/q/health/ready
+    expected_status: 200
+    timeout_seconds: 120
+
+  - name: Verify CDC event in Kafka topic
+    type: kafka_consume
+    topic: tutorial.inventory.customers
+    expected_content:
+      - "Sally"
+    timeout_seconds: 90
+
+  - name: Verify OpenLineage events written to console-transport.log
+    type: docker_compose_exec
+    service: debezium-server
+    command: cat logs/console-transport.log
+    expected_content:
+      - "eventType"
+
+cleanup:
+  - name: Shut down containers
+    type: docker_compose_down
+    volumes: true
