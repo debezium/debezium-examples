@@ -20,10 +20,19 @@
         -->
         <version.beam>2.79.0-SNAPSHOT</version.beam>
         <version.debezium>3.5.2.Final</version.debezium>
+        <version.netty>4.1.142.Final</version.netty>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <!-- todo: replace once Apache Beam ships newer version of netty -->
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-bom</artifactId>
+                <version>${version.netty}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <!--
                 Keeps the Google Cloud libraries at the versions Beam is built with.
                 The parent imports debezium-server-bom:${version.debezium}, so the 3.5.2.Final pin above
