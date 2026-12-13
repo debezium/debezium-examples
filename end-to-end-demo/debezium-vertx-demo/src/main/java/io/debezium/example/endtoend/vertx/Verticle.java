@@ -12,15 +12,15 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import io.netty.handler.codec.http.HttpResponseStatus;
+import io.vertx.config.ConfigRetriever;
+import io.vertx.core.AbstractVerticle;
+import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
+import io.vertx.core.buffer.Buffer;
+import io.vertx.core.http.ServerWebSocket;
 import io.vertx.core.json.JsonObject;
-import io.vertx.reactivex.config.ConfigRetriever;
-import io.vertx.reactivex.core.AbstractVerticle;
-import io.vertx.reactivex.core.buffer.Buffer;
-import io.vertx.reactivex.core.http.ServerWebSocket;
-import io.vertx.reactivex.core.net.SocketAddress;
-import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
+import io.vertx.core.net.SocketAddress;
+import io.vertx.kafka.client.consumer.KafkaConsumer;
 
 public class Verticle extends AbstractVerticle {
 
@@ -28,71 +28,72 @@ public class Verticle extends AbstractVerticle {
     private static final String CONF_TOPIC = "demo.topic";
     private static final String CONF_PORT = "demo.port";
 
+    private static final String DEFAULT_BOOTSTRAP_SERVERS = "kafka:9092";
+    private static final String DEFAULT_TOPIC = "dbserver1_inventory_Hike_json";
+    private static final int DEFAULT_PORT = 5000;
+
     private static final Logger LOG = LoggerFactory.getLogger(Verticle.class);
 
     @Override
-    public void start() throws Exception {
+    public void start(Promise<Void> startPromise) {
         final Map<SocketAddress, ServerWebSocket> sockets = new ConcurrentHashMap<>();
-
-        config().put(CONF_BOOTSTRAP_SERVERS, "kafka:9092");
-        config().put(CONF_TOPIC, "dbserver1_inventory_Hike_json");
-        config().put(CONF_PORT, 5000);
-
-        final ConfigRetriever retriever = ConfigRetriever.create(vertx);
         final Buffer indexPage = vertx.fileSystem().readFileBlocking("html/index.html");
 
-        retriever.rxGetConfig().subscribe(
-            config -> {
-                vertx.createHttpServer()
+        ConfigRetriever.create(vertx).getConfig().compose(config -> {
+            final int port = config.getInteger(resolveConfName(config, CONF_PORT), DEFAULT_PORT);
+
+            return vertx.createHttpServer()
                     .requestHandler(request -> {
                         if ("/".equals(request.path())) {
                             request.response()
-                                .setChunked(true)
-                                .write(indexPage)
-                                .end();
+                                    .setChunked(true)
+                                    .write(indexPage)
+                                    .compose(v -> request.response().end());
                         }
                         else {
-                            request.response().setStatusCode(HttpResponseStatus.BAD_REQUEST.code()).end();
+                            request.response().setStatusCode(400).end();
                         }
                     })
-                    .websocketHandler(socket -> {
-                        if ("/changes".equals(socket.path())) {
-                            LOG.info("New connection from {}", socket.remoteAddress());
-                            sockets.put(socket.remoteAddress(), socket);
-                            socket.endHandler(closeHandler -> {
-                                LOG.info("Connection from {} closed", socket.remoteAddress());
-                                sockets.remove(socket.remoteAddress());
+                    .webSocketHandshakeHandler(handshake -> {
+                        if ("/changes".equals(handshake.path())) {
+                            handshake.accept().onSuccess(socket -> {
+                                LOG.info("New connection from {}", socket.remoteAddress());
+                                sockets.put(socket.remoteAddress(), socket);
+                                socket.closeHandler(closeHandler -> {
+                                    LOG.info("Connection from {} closed", socket.remoteAddress());
+                                    sockets.remove(socket.remoteAddress());
+                                });
                             });
-                            socket.accept();
                         }
                         else {
-                            socket.reject();
+                            handshake.reject();
                         }
-                    }).rxListen(config.getInteger(resolveConfName(config, CONF_PORT))).subscribe();
+                    })
+                    .listen(port)
+                    .compose(server -> {
+                        final Map<String, String> kafkaConfig = new HashMap<>();
+                        kafkaConfig.put(CONF_BOOTSTRAP_SERVERS,
+                                config.getString(resolveConfName(config, CONF_BOOTSTRAP_SERVERS), DEFAULT_BOOTSTRAP_SERVERS));
+                        kafkaConfig.put("key.deserializer", io.vertx.kafka.client.serialization.JsonObjectDeserializer.class.getName());
+                        kafkaConfig.put("value.deserializer", io.vertx.kafka.client.serialization.JsonObjectDeserializer.class.getName());
+                        kafkaConfig.put("group.id", "vertx-client");
+                        kafkaConfig.put("auto.offset.reset", "earliest");
+                        kafkaConfig.put("enable.auto.commit", "false");
 
-                final Map<String, String> kafkaConfig = new HashMap<>();
-                kafkaConfig.put(CONF_BOOTSTRAP_SERVERS, config.getString(resolveConfName(config, CONF_BOOTSTRAP_SERVERS)));
-                kafkaConfig.put("key.deserializer", io.vertx.kafka.client.serialization.JsonObjectDeserializer.class.getName());
-                kafkaConfig.put("value.deserializer", io.vertx.kafka.client.serialization.JsonObjectDeserializer.class.getName());
-                kafkaConfig.put("group.id", "vertx-client");
-                kafkaConfig.put("auto.offset.reset", "earliest");
-                kafkaConfig.put("enable.auto.commit", "false");
-
-                // use consumer for interacting with Apache Kafka
-                KafkaConsumer<JsonObject, JsonObject> consumer = KafkaConsumer.create(vertx, kafkaConfig);
-                consumer.subscribe(config.getString(resolveConfName(config, CONF_TOPIC))).toFlowable().subscribe(record -> {
-                    final String message = message(record.value());
-                    sockets.forEach((address, socket) -> {
-                        LOG.debug("Writing message to a client {}", socket.remoteAddress());;
-                        socket.write(Buffer.buffer(message));
+                        // use consumer for interacting with Apache Kafka
+                        final KafkaConsumer<JsonObject, JsonObject> consumer = KafkaConsumer.create(vertx, kafkaConfig);
+                        consumer.handler(record -> {
+                            final String message = message(record.value());
+                            sockets.forEach((address, socket) -> {
+                                LOG.debug("Writing message to a client {}", socket.remoteAddress());
+                                socket.writeTextMessage(message);
+                            });
+                            LOG.info(message);
+                        });
+                        return consumer.subscribe(config.getString(resolveConfName(config, CONF_TOPIC), DEFAULT_TOPIC));
                     });
-                   LOG.info(message);
-                });
-            },
-            t -> {
-                throw new IllegalStateException("Could not initialize configration", t);
-            }
-        );
+        }).onSuccess(v -> startPromise.complete())
+                .onFailure(t -> startPromise.fail(new IllegalStateException("Could not initialize application", t)));
     }
 
     private String resolveConfName(JsonObject config, String name) {

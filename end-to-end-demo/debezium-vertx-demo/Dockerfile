@@ -1,3 +1,5 @@
-FROM fabric8/java-jboss-openjdk8-jdk
+FROM eclipse-temurin:21-jre
 
-COPY target/debezium-vertx-demo-fat.jar /deployments
+COPY target/debezium-vertx-demo-fat.jar /deployments/
+
+CMD ["java", "-jar", "/deployments/debezium-vertx-demo-fat.jar"]
