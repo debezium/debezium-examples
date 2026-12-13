@@ -71,7 +71,6 @@ services:
     ports:
       - 8079:8079
     environment:
-      - JAVA_OPTIONS=-Dswarm.http.port=8079
       - KAFKA_SERVICE_HOST=kafka
       - KAFKA_SERVICE_PORT=9092
     depends_on:
@@ -79,7 +78,3 @@ services:
         condition: service_started
       connect:
         condition: service_started
-    command: >
-      /bin/bash -c "
-        java -jar /deployments/demo-thorntail.jar -Djava.net.preferIPv4Stack=true -Dswarm.http.port=8079
-      "

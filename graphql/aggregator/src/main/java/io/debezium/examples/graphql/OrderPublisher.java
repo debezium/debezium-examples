@@ -5,66 +5,81 @@
  */
 package io.debezium.examples.graphql;
 
-import java.util.Collections;
-import java.util.logging.Logger;
+import java.util.concurrent.atomic.AtomicReference;
 
-import javax.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 
-import org.aerogear.kafka.cdi.annotation.Consumer;
-import org.aerogear.kafka.cdi.annotation.KafkaConfig;
+import org.eclipse.microprofile.reactive.messaging.Incoming;
+import org.jboss.logging.Logger;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.debezium.examples.graphql.model.Order;
-import io.debezium.examples.graphql.serdes.ChangeEventAwareJsonSerde;
-import io.reactivex.BackpressureStrategy;
-import io.reactivex.Flowable;
-import io.reactivex.Observable;
-import io.reactivex.ObservableEmitter;
-import io.reactivex.observables.ConnectableObservable;
+import io.smallrye.mutiny.Multi;
+import io.smallrye.mutiny.operators.multi.processors.BroadcastProcessor;
 
+/**
+ * Consumes the Debezium change events of the {@code orders} table and publishes the new orders to
+ * all GraphQL subscribers.
+ */
 @ApplicationScoped
-@KafkaConfig(bootstrapServers = "#{KAFKA_SERVICE_HOST}:#{KAFKA_SERVICE_PORT}")
 public class OrderPublisher {
 
-    private static final Logger LOG = Logger.getLogger(OrderPublisher.class.getName());
+    private static final Logger LOG = Logger.getLogger(OrderPublisher.class);
 
-    private final ChangeEventAwareJsonSerde<Long> longKeySerde;
-    private final ChangeEventAwareJsonSerde<Order> orderSerde;
+    @Inject
+    ObjectMapper mapper;
 
-    private final Flowable<Order> publisher;
-    private ObservableEmitter<Order> emitter;
+    private final BroadcastProcessor<Order> processor = BroadcastProcessor.create();
+    private final AtomicReference<Order> latest = new AtomicReference<>();
 
-    public OrderPublisher() {
-        longKeySerde = new ChangeEventAwareJsonSerde<>(Long.class);
-        longKeySerde.configure(Collections.emptyMap(), true);
-
-        orderSerde = new ChangeEventAwareJsonSerde<>(Order.class);
-        orderSerde.configure(Collections.emptyMap(), false);
-
-        Observable<Order> ratingObservable = Observable.create(emitter -> {
-            this.emitter = emitter;
-        });
-        ConnectableObservable<Order> connectableObservable = ratingObservable.share().publish();
-        connectableObservable.connect();
-
-        this.publisher = connectableObservable.toFlowable(BackpressureStrategy.BUFFER);
-    }
-
-    @Consumer(topics = "dbserver1.inventory.orders", groupId = "myGroup")
-    public void receive(byte[] key, byte[] data) {
-        try {
-            Order order = orderSerde.deserializer().deserialize("dbserver1.inventory.orders", data);
-
-            if (emitter != null) {
-                emitter.onNext(order);
-            }
-
-        } catch (Exception ex) {
-            LOG.info("ERROR: " + ex);
-            throw new RuntimeException(ex);
+    @Incoming("orders")
+    public void receive(String event) {
+        final Order order = toOrder(event);
+        if (order != null) {
+            latest.set(order);
+            processor.onNext(order);
         }
     }
 
-    public Flowable<Order> getPublisher() {
-        return this.publisher;
+    public Multi<Order> getPublisher() {
+        return processor;
+    }
+
+    public Order getLatest() {
+        return latest.get();
+    }
+
+    /**
+     * Extracts the new state of the order from a change event, with or without the Kafka Connect schema envelope.
+     */
+    private Order toOrder(String event) {
+        if (event == null) {
+            // tombstone
+            return null;
+        }
+        try {
+            JsonNode node = mapper.readTree(event);
+            if (node.has("payload")) {
+                node = node.get("payload");
+            }
+            final JsonNode after = node.get("after");
+            if (after == null || after.isNull()) {
+                // delete event
+                return null;
+            }
+            return new Order(
+                    after.get("id").asText(),
+                    after.get("ts").asText(),
+                    after.get("customer_id").asLong(),
+                    after.get("product_id").asLong(),
+                    after.get("quantity").asInt());
+        }
+        catch (Exception e) {
+            LOG.errorf(e, "Could not process change event %s", event);
+            return null;
+        }
     }
 }

@@ -5,31 +5,58 @@
  */
 package io.debezium.examples.graphql.model;
 
-import java.time.ZonedDateTime;
+import org.eclipse.microprofile.graphql.Description;
+import org.eclipse.microprofile.graphql.Id;
+import org.eclipse.microprofile.graphql.NonNull;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-
+@Description("Represents an Order in our shop")
 public class Order {
 
-    public long id;
+    private final String id;
+    private final String timestamp;
+    private final long customerId;
+    private final long productId;
+    private final int quantity;
 
-    @JsonProperty("ts")
-    public ZonedDateTime timestamp;
+    public Order(String id, String timestamp, long customerId, long productId, int quantity) {
+        this.id = id;
+        this.timestamp = timestamp;
+        this.customerId = customerId;
+        this.productId = productId;
+        this.quantity = quantity;
+    }
 
-    @JsonProperty("product_id")
-    public long productId;
+    @NonNull
+    @Description("Unique identifier (immutable) of this Order")
+    public String getId() {
+        return id;
+    }
 
-    @JsonProperty("customer_id")
-    public long customerId;
+    @NonNull
+    @Description("Time when this order has been processed")
+    public String getTimestamp() {
+        return timestamp;
+    }
 
-    public int quantity;
+    @Id
+    @Description("ID of the customer that has placed this order")
+    public long getCustomerId() {
+        return customerId;
+    }
 
-    Order() {
+    @Id
+    @Description("ID of the product thas has been purchased with this order")
+    public long getProductId() {
+        return productId;
+    }
+
+    @Description("Number of products bought")
+    public int getQuantity() {
+        return quantity;
     }
 
     @Override
     public String toString() {
         return "Order [id=" + id + ", timestamp=" + timestamp + ", productId=" + productId + ", customerId=" + customerId + ", quantity=" + quantity + "]";
     }
-
 }
