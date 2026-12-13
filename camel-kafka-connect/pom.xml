@@ -17,6 +17,7 @@
     <properties>
         <version.camel>4.24.0</version.camel>
         <version.netty>4.1.142.Final</version.netty>
+        <version.jackson>2.23.1</version.jackson>
     </properties>
 
     <modules>
@@ -38,6 +39,13 @@
     </repositories>
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${version.jackson}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <!-- todo: replace once Camel (Californium) ships newer version of netty -->
             <dependency>
                 <groupId>io.netty</groupId>
