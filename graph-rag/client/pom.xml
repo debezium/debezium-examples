@@ -16,10 +16,19 @@
 
         <version.neo4j.driver>5.26.0</version.neo4j.driver>
         <version.quarkus.langchain4j>1.2.0.CR1</version.quarkus.langchain4j>
+        <version.netty>4.1.142.Final</version.netty>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <!-- todo: replace once neo4j-java-driver ships newer version of netty -->
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-bom</artifactId>
+                <version>${version.netty}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>io.quarkiverse.langchain4j</groupId>
                 <artifactId>quarkus-langchain4j-bom</artifactId>
