@@ -15,15 +15,8 @@ The application can be configured either via system properties or environment va
 ## How to run the application
 There are multiple ways how to start the consumer
 
-### Vert.x plugin
-This should be used if you are modifying the demo application.
-Vert.x has a support of monitoring and hot-redeployment of the source code so whenever you make any change it is immediately reflected in the application.
-```
-mvn vertx:run
-```
-
 ### Plain Java application
-The result of the build process is a fat JAR that can be started as an oridnary Java application.
+The result of the build process is a fat JAR that can be started as an ordinary Java application (Java 17 or later is required).
 ```
 mvn clean package
 java -jar target/debezium-vertx-demo-fat.jar
