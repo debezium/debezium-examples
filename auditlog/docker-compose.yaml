@@ -23,14 +23,21 @@ services:
      - POSTGRES_USER=postgresuser
      - POSTGRES_PASSWORD=postgrespw
      - POSTGRES_DB=vegetablesdb
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgresuser", "-d", "vegetablesdb"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
 
   connect:
     image: quay.io/debezium/connect:${DEBEZIUM_VERSION}
     ports:
      - 8083:8083
     depends_on:
-     - kafka
-     - vegetables-db
+      kafka:
+        condition: service_started
+      vegetables-db:
+        condition: service_healthy
     environment:
      - BOOTSTRAP_SERVERS=kafka:9092
      - GROUP_ID=1
@@ -48,12 +55,10 @@ services:
     ports:
      - 8080:8080
     depends_on:
-     - vegetables-db
+      vegetables-db:
+        condition: service_healthy
     environment:
      - QUARKUS_DATASOURCE_JDBC_URL=jdbc:postgresql://vegetables-db:5432/vegetablesdb?currentSchema=inventory
-      #depends_on:
-      # vegetable-db:
-      #    condition: service_healthy
 
   log-enricher:
     image: debezium-examples/auditing-log-enricher:${DEBEZIUM_VERSION}
