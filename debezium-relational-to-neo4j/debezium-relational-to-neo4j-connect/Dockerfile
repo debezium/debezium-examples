@@ -2,7 +2,7 @@ ARG DEBEZIUM_VERSION
 FROM quay.io/debezium/connect:${DEBEZIUM_VERSION}
 
 # This image only adds the official Neo4j Kafka Connect sink connector.
-ARG NEO4J_CONNECTOR_VERSION=5.5.2
+ARG NEO4J_CONNECTOR_VERSION=6.1.0
 
 ENV NEO4J_CONNECTOR_DIR=$KAFKA_CONNECT_PLUGINS_DIR/neo4j-kafka-connector
 

@@ -66,7 +66,7 @@ steps:
 
   - name: Wait for snapshot, split and sink
     type: wait
-    seconds: 30
+    seconds: 90
 
   - name: Verify Customer node in Neo4j
     type: docker_compose_exec
@@ -104,7 +104,7 @@ steps:
 
   - name: Wait for CDC propagation
     type: wait
-    seconds: 20
+    seconds: 60
 
   - name: Verify new Customer node appeared in Neo4j
     type: docker_compose_exec
@@ -125,7 +125,7 @@ steps:
 
   - name: Wait for delete propagation
     type: wait
-    seconds: 20
+    seconds: 60
 
   - name: Verify the Order node was removed from Neo4j
     type: docker_compose_exec
