@@ -14,6 +14,14 @@
   </properties>
   <dependencyManagement>
     <dependencies>
+      <!-- Before the Kogito BOM, which manages Jackson 2.19.2 -->
+      <dependency>
+        <groupId>com.fasterxml.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
+        <version>${version.jackson}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
       <dependency>
         <groupId>org.kie.kogito</groupId>
         <artifactId>kogito-quarkus-bom</artifactId>
