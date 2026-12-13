@@ -6,11 +6,13 @@ on:
       - 'kinesis/**'
       - '.github/workflows/kinesis-workflow.yml'
       - 'scripts/run-example-test.py'
+      - 'pom.xml'
   pull_request:
     paths:
       - 'kinesis/**'
       - '.github/workflows/kinesis-workflow.yml'
       - 'scripts/run-example-test.py'
+      - 'pom.xml'
       - '.env'
 
 jobs:

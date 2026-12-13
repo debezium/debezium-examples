@@ -5,11 +5,13 @@ on:
     paths:
       - 'distributed-caching/**'
       - '.github/workflows/distributed-caching-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'distributed-caching/**'
       - '.github/workflows/distributed-caching-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

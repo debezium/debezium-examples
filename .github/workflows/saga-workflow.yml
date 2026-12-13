@@ -5,11 +5,13 @@ on:
     paths:
       - 'saga/**'
       - '.github/workflows/saga-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'saga/**'
       - '.github/workflows/saga-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

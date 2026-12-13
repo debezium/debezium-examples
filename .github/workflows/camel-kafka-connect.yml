@@ -5,11 +5,13 @@ on:
     paths:
       - 'camel-kafka-connect/**'
       - '.github/workflows/camel-kafka-connect.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'camel-kafka-connect/**'
       - '.github/workflows/camel-kafka-connect.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 
