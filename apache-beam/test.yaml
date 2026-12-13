@@ -23,7 +23,7 @@ steps:
   - name: Wait for MySQL to be ready
     type: docker_compose_exec
     service: mysql
-    command: bash -c "until mysqladmin ping -h localhost -uroot -pdebezium --silent; do sleep 1; done"
+    command: bash -c "until mysqladmin ping --protocol=TCP -h 127.0.0.1 -uroot -pdebezium --silent; do sleep 1; done"
 
   - name: Wait for BigQuery UI to be ready
     type: http_wait
