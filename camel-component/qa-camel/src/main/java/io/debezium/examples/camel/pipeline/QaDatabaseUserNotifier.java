@@ -23,7 +23,7 @@ import org.infinispan.manager.DefaultCacheManager;
 import org.infinispan.manager.EmbeddedCacheManager;
 
 public class QaDatabaseUserNotifier extends RouteBuilder {
-    private static final String SMTP_SERVER = "smtp://{{smtp.hostname}}:{{smtp.port}}?from=debezium-demo@localhost";
+    private static final String SMTP_SERVER = "smtp://{{smtp.hostname}}:{{smtp.port}}?from=debezium-demo@localhost&useHeaderRecipients=true&useHeaderSubject=true";
     private static final String ROUTE_MAIL_QUESTION_CREATE = "direct:mail-on-question-create";
     private static final String ROUTE_MAIL_ANSWER_CHANGE = "direct:mail-on-answer-change";
     private static final String TWITTER_SERVER =

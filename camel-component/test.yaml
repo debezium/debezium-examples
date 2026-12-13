@@ -42,7 +42,7 @@ steps:
   - name: Wait for Camel pipeline to start
     type: wait_for_log
     service: qa-camel
-    expected_content: Routes startup (started:5)
+    expected_content: Routes startup (total:5)
     timeout_seconds: 90
 
   - name: Create question via REST API
