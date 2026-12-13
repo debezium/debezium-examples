@@ -15,7 +15,7 @@
     <name>Parent for Camel Kafka Connect connector example</name>
 
     <properties>
-        <version.camel>3.19.0</version.camel>
+        <version.camel>4.24.0</version.camel>
     </properties>
 
     <modules>
