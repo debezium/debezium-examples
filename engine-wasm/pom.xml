@@ -23,7 +23,7 @@
 
         <version.chicory>1.0.0-M1</version.chicory>
         <version.plugin.docker>0.43.4</version.plugin.docker>
-        <version.logback>1.2.13</version.logback>
+        <version.logback>1.5.38</version.logback>
     </properties>
 
     <dependencyManagement>
