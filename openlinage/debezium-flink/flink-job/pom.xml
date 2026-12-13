@@ -20,10 +20,18 @@
         <flink.version>2.0.0</flink.version>
         <!-- flink-connector-kafka 4.0.0-2.0 is built against kafka-clients 3.9.0; keep that instead of the parent's Kafka 4.x -->
         <version.kafka>3.9.0</version.kafka>
+        <version.jackson>2.23.1</version.jackson>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${version.jackson}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <!-- Flink 2.0 uses SLF4J 1.7.x with an SLF4J 1.x binding. The parent's BOMs manage slf4j-api 2.x,
                  which would be copied into the Flink lib folder and disable all logging, so keep 1.7.36 here. -->
             <dependency>
