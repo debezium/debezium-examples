@@ -5,11 +5,13 @@ on:
     paths:
       - 'cqrs/**'
       - '.github/workflows/cqrs-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'cqrs/**'
       - '.github/workflows/cqrs-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

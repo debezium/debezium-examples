@@ -5,11 +5,13 @@ on:
     paths:
       - 'ai-rag/**'
       - '.github/workflows/ai-rag-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'ai-rag/**'
       - '.github/workflows/ai-rag-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

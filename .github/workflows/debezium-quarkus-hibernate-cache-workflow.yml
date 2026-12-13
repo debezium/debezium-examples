@@ -5,11 +5,13 @@ on:
     paths:
       - 'debezium-quarkus-hibernate-cache/**'
       - '.github/workflows/debezium-quarkus-hibernate-cache-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'debezium-quarkus-hibernate-cache/**'
       - '.github/workflows/debezium-quarkus-hibernate-cache-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

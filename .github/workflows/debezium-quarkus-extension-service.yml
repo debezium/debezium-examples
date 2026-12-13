@@ -5,11 +5,13 @@ on:
     paths:
       - 'debezium-quarkus-extension-service/**'
       - '.github/workflows/debezium-quarkus-extension-service.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'debezium-quarkus-extension-service/**'
       - '.github/workflows/debezium-quarkus-extension-service.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

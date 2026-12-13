@@ -5,10 +5,12 @@ on:
     paths:
       - 'cqrs/poll-service/**'
       - '.github/workflows/cqrs.yml'
+      - 'pom.xml'
   pull_request:
     paths:
       - 'cqrs/poll-service/**'
       - '.github/workflows/cqrs.yml'
+      - 'pom.xml'
       - '.env'
 
 jobs:

@@ -5,11 +5,13 @@ on:
     paths:
       - 'db-activity-monitoring/**'
       - '.github/workflows/db-activity-monitoring.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'db-activity-monitoring/**'
       - '.github/workflows/db-activity-monitoring.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

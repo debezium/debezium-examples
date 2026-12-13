@@ -5,11 +5,13 @@ on:
     paths:
       - 'camel-component/**'
       - '.github/workflows/camel-component.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'camel-component/**'
       - '.github/workflows/camel-component.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

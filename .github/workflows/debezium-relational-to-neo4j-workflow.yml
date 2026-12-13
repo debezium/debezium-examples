@@ -5,12 +5,14 @@ on:
     paths:
       - 'debezium-relational-to-neo4j/**'
       - '.github/workflows/debezium-relational-to-neo4j-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
   pull_request:
     paths:
       - 'debezium-relational-to-neo4j/**'
       - '.github/workflows/debezium-relational-to-neo4j-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

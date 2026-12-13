@@ -5,11 +5,13 @@ on:
     paths:
       - 'apache-pulsar/**'
       - '.github/workflows/apache-pulsar-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'apache-pulsar/**'
       - '.github/workflows/apache-pulsar-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

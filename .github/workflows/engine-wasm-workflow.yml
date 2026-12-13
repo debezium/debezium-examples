@@ -5,11 +5,13 @@ on:
     paths:
       - 'engine-wasm/**'
       - '.github/workflows/engine-wasm-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'engine-wasm/**'
       - '.github/workflows/engine-wasm-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

@@ -5,11 +5,13 @@ on:
     paths:
       - 'outbox/**'
       - '.github/workflows/outbox-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'outbox/**'
       - '.github/workflows/outbox-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

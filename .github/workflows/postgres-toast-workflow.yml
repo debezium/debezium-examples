@@ -5,11 +5,13 @@ on:
     paths:
       - 'postgres-toast/**'
       - '.github/workflows/postgres-toast-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'postgres-toast/**'
       - '.github/workflows/postgres-toast-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

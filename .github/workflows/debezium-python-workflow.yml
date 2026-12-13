@@ -5,11 +5,13 @@ on:
     paths:
       - 'debezium-python/**'
       - '.github/workflows/debezium-python-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'debezium-python/**'
       - '.github/workflows/debezium-python-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

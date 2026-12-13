@@ -5,11 +5,13 @@ on:
     paths:
       - 'graph-rag/**'
       - '.github/workflows/graph-rag-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'graph-rag/**'
       - '.github/workflows/graph-rag-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

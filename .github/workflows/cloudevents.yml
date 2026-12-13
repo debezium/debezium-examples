@@ -5,11 +5,13 @@ on:
     paths:
       - 'cloudevents/**'
       - '.github/workflows/cloudevents.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'cloudevents/**'
       - '.github/workflows/cloudevents.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 

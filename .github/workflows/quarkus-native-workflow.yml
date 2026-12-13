@@ -5,11 +5,13 @@ on:
     paths:
       - 'quarkus-native/**'
       - '.github/workflows/quarkus-native-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'quarkus-native/**'
       - '.github/workflows/quarkus-native-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 
