@@ -11,9 +11,7 @@ public class GraphQLSubscriptionClient {
 
 	public static void runSubscription(String uri, String subscriptionQuery, GraphQLResponseReceiver receiver) {
 		try {
-			String graphqlMessage = JSONConverter.instance().toJSON(new GraphQLQueryRequest(subscriptionQuery));
-
-			SimpleWebSocketClient client = new SimpleWebSocketClient(new URI(uri), graphqlMessage, msg -> {
+			SimpleWebSocketClient client = new SimpleWebSocketClient(new URI(uri), subscriptionQuery, msg -> {
 
 				try {
 					GraphQLQueryResponse response = JSONConverter.instance().toObject(msg, GraphQLQueryResponse.class);
