@@ -1,5 +1,5 @@
 name: graphql
-description: Tests Debezium MySQL CDC with Kafka and Thorntail GraphQL subscriptions
+description: Tests Debezium MySQL CDC with Kafka and Quarkus GraphQL subscriptions
 env_file: ../.env
 
 steps:
@@ -32,10 +32,10 @@ steps:
     expected_status: 200
     timeout_seconds: 180
 
-  - name: Wait for Thorntail GraphQL server to be ready
+  - name: Wait for Quarkus GraphQL server to be ready
     type: wait_for_log
     service: graphql
-    expected_content: Thorntail is Ready
+    expected_content: Listening on
     timeout_seconds: 120
 
   - name: Deploy Debezium MySQL source connector
@@ -72,6 +72,22 @@ steps:
     url: http://localhost:8079/graphiql
     expected_status: 200
     timeout_seconds: 30
+
+  - name: Verify GraphQL query endpoint is accessible
+    type: local_exec
+    command: >-
+      curl -sf -X POST -H 'Content-Type: application/json'
+      -d '{"query":"{ hello }"}' http://localhost:8079/graphql
+    expected_content: GraphQL API is alive
+
+  - name: Verify the aggregator received new orders from Kafka
+    type: local_exec
+    command: >-
+      for i in $(seq 1 30); do
+      out=$(curl -sf -X POST -H 'Content-Type: application/json'
+      -d '{"query":"{ latestOrder { id quantity } }"}' http://localhost:8079/graphql);
+      echo "$out" | grep -q '"quantity"' && break; sleep 2; done; echo "$out"
+    expected_content: '"latestOrder":{'
 
 cleanup:
   - name: Shut down containers
