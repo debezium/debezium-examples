@@ -16,6 +16,7 @@
 
     <properties>
         <version.camel>4.24.0</version.camel>
+        <version.netty>4.1.142.Final</version.netty>
     </properties>
 
     <modules>
@@ -37,6 +38,14 @@
     </repositories>
     <dependencyManagement>
         <dependencies>
+            <!-- todo: replace once Camel (Californium) ships newer version of netty -->
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-bom</artifactId>
+                <version>${version.netty}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>org.apache.camel</groupId>
                 <artifactId>camel-bom</artifactId>
