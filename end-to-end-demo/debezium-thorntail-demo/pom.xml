@@ -24,10 +24,28 @@
     <maven.compiler.release>8</maven.compiler.release>
     <version.thorntail>2.3.0.Final</version.thorntail>
     <failOnMissingWebXml>false</failOnMissingWebXml>
+    <version.jackson>2.23.1</version.jackson>
   </properties>
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>com.fasterxml.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
+        <version>${version.jackson}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>at.yawk.lz4</groupId>
+        <artifactId>lz4-java</artifactId>
+        <version>1.16.0</version>
+      </dependency>
+      <dependency>
+        <groupId>org.xerial.snappy</groupId>
+        <artifactId>snappy-java</artifactId>
+        <version>1.1.10.12</version>
+      </dependency>
       <dependency>
         <groupId>io.thorntail</groupId>
         <artifactId>bom-all</artifactId>
