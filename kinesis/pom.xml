@@ -30,12 +30,19 @@
         <!-- Align kafka-clients with debezium-embedded 3.7.1.Final's connect-runtime (4.3.1) -->
         <version.kafka>4.3.1</version.kafka>
         <version.kinesis.client>1.15.3</version.kinesis.client>
-        <version.jackson>2.13.2</version.jackson>
+        <version.jackson>2.23.1</version.jackson>
         <version.plugin.docker>0.31.0</version.plugin.docker>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${version.jackson}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>io.debezium</groupId>
                 <artifactId>debezium-embedded</artifactId>
