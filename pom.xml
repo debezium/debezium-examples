@@ -35,7 +35,7 @@
 
         <!-- Other dependency versions -->
         <version.slf4j>1.7.36</version.slf4j>
-        <version.postgresql.driver>42.7.2</version.postgresql.driver>
+        <version.postgresql.driver>42.7.15</version.postgresql.driver>
         <version.quarkus>3.33.2</version.quarkus>
         <version.quarkus.quinoa>2.8.3</version.quarkus.quinoa>
         <version.jackson>2.13.4</version.jackson>
