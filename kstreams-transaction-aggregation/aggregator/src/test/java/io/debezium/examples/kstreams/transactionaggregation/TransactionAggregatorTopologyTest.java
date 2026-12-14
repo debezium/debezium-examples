@@ -462,7 +462,7 @@ class TransactionAggregatorTopologyTest {
     }
 
     @Test
-    @DisplayName("Emits a transaction as COMPLETE after aggregator resumes from the downtime")
+    @DisplayName("Emits a transaction as COMPLETE after the aggregator resumes from downtime")
     void shouldEmitCompleteTransactionAfterAggregatorDowntime() throws IOException {
         transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
         customersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "02-customers-update.json"));
@@ -578,7 +578,7 @@ class TransactionAggregatorTopologyTest {
         // The late BEGIN opens no state.
         transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "01-begin.json"));
 
-        // Past the timeout.If the late BEGIN had opened a state, it would be emitted here as
+        // Past the timeout. If the late BEGIN had opened a state, it would be emitted here as
         // INCOMPLETE with no events.
         advanceByPunctuations(6);
 
