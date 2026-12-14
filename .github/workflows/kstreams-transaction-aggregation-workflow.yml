@@ -5,11 +5,13 @@ on:
     paths:
       - 'kstreams-transaction-aggregation/**'
       - '.github/workflows/kstreams-transaction-aggregation-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
   pull_request:
     paths:
       - 'kstreams-transaction-aggregation/**'
       - '.github/workflows/kstreams-transaction-aggregation-workflow.yml'
+      - 'pom.xml'
       - 'scripts/run-example-test.py'
       - '.env'
 
