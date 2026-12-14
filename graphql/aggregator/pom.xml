@@ -14,7 +14,6 @@
     <version>0.1-SNAPSHOT</version>
 
     <properties>
-        <version.jackson>2.23.1</version.jackson>
     </properties>
 
     <dependencyManagement>

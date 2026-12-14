@@ -31,7 +31,6 @@
         <version.camel>4.24.0</version.camel>
         <version.plugin.docker>0.31.0</version.plugin.docker>
         <version.plugin.shade>3.2.1</version.plugin.shade>
-        <version.jackson>2.23.1</version.jackson>
     </properties>
 
     <modules>

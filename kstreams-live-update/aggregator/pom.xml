@@ -17,7 +17,6 @@
     <packaging>jar</packaging>
 
     <properties>
-        <version.jackson>2.23.1</version.jackson>
         <failOnMissingWebXml>false</failOnMissingWebXml>
     </properties>
 

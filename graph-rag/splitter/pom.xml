@@ -12,7 +12,6 @@
   </parent>
 
   <properties>
-    <version.jackson>2.23.1</version.jackson>
   </properties>
 
   <groupId>io.debezium.examples.neo4j</groupId>
