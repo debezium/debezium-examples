@@ -45,7 +45,7 @@ public class OrderPublisher {
     }
 
     public Multi<Order> getPublisher() {
-        return processor;
+        return processor.onOverflow().buffer();
     }
 
     public Order getLatest() {
@@ -78,7 +78,8 @@ public class OrderPublisher {
                     after.get("quantity").asInt());
         }
         catch (Exception e) {
-            LOG.errorf(e, "Could not process change event %s", event);
+            LOG.error("Could not process change event", e);
+            LOG.tracef("Offending change event: %s", event);
             return null;
         }
     }
