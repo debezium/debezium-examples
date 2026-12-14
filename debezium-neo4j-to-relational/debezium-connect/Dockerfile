@@ -8,7 +8,7 @@ FROM quay.io/debezium/connect:${DEBEZIUM_VERSION}
 #
 # `unzip` is already present in the base image, so we use it directly rather than installing it with
 # microdnf (which would depend on the Fedora package mirrors being reachable at build time).
-ARG NEO4J_CONNECTOR_VERSION=5.5.2
+ARG NEO4J_CONNECTOR_VERSION=6.1.0
 
 ENV NEO4J_CONNECTOR_DIR=$KAFKA_CONNECT_PLUGINS_DIR/neo4j-kafka-connector
 
