@@ -86,9 +86,9 @@ public class Verticle extends AbstractVerticle {
                             final String message = message(record.value());
                             sockets.forEach((address, socket) -> {
                                 LOG.debug("Writing message to a client {}", socket.remoteAddress());
-                                socket.writeTextMessage(message);
+                                socket.writeBinaryMessage(Buffer.buffer(message));
                             });
-                            LOG.info(message);
+                            LOG.debug(message);
                         });
                         return consumer.subscribe(config.getString(resolveConfName(config, CONF_TOPIC), DEFAULT_TOPIC));
                     });
