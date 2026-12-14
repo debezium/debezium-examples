@@ -41,6 +41,7 @@ public class OrderResource {
 
     @Subscription
     @Description("Gets invoked for each new placed order")
+    @NonNull
     public Multi<Order> onNewOrder(@Name("withMinQuantity") Integer withMinQuantity, @Name("withProductId") Integer withProductId) {
         LOG.infof("New subscription for orders%s%s",
                 withMinQuantity != null ? " with at least " + withMinQuantity + " quantity" : "",
