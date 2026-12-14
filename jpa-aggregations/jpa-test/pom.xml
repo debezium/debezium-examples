@@ -15,7 +15,6 @@
 	<name>Hibernate ORM 7 Test Case Template</name>
 
 	<properties>
-		<version.jackson>2.23.1</version.jackson>
 		<version.junit>4.13.1</version.junit>
 		<version.jaxb.runtime>4.0.6</version.jaxb.runtime>
 	</properties>

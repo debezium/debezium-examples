@@ -18,7 +18,6 @@
       newer Quarkus causes a NoSuchMethodError in Quarkus bootstrap internals.
     -->
     <version.quarkus>3.27.2</version.quarkus>
-    <version.jackson>2.23.1</version.jackson>
   </properties>
   <dependencyManagement>
     <dependencies>

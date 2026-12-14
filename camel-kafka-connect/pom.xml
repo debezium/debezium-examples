@@ -17,7 +17,6 @@
     <properties>
         <version.camel>4.24.0</version.camel>
         <version.netty>4.1.142.Final</version.netty>
-        <version.jackson>2.23.1</version.jackson>
     </properties>
 
     <modules>

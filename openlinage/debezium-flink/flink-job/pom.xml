@@ -20,7 +20,6 @@
         <flink.version>2.0.0</flink.version>
         <!-- flink-connector-kafka 4.0.0-2.0 is built against kafka-clients 3.9.0; keep that instead of the parent's Kafka 4.x -->
         <version.kafka>3.9.0</version.kafka>
-        <version.jackson>2.23.1</version.jackson>
     </properties>
 
     <dependencyManagement>

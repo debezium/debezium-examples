@@ -24,7 +24,6 @@
     <maven.compiler.release>8</maven.compiler.release>
     <version.thorntail>2.3.0.Final</version.thorntail>
     <failOnMissingWebXml>false</failOnMissingWebXml>
-    <version.jackson>2.23.1</version.jackson>
   </properties>
 
   <dependencyManagement>
