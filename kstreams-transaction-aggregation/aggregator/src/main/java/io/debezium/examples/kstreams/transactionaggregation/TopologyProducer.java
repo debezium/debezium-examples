@@ -28,6 +28,10 @@ public class TopologyProducer {
 
     @Produces
     public Topology buildTopology() {
-        return new TransactionAggregatorTopology(Pattern.compile(inputPattern), outputTopic, timeout, markerRetention, punctuationInterval).build();
+        return new TransactionAggregatorTopology(
+                Pattern.compile(inputPattern),
+                outputTopic, timeout,
+                markerRetention,
+                punctuationInterval).build();
     }
 }

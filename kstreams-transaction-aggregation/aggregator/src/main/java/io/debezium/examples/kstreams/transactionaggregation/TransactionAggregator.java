@@ -19,15 +19,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+/**
+ * Aggregates transaction events by transaction ID, storing open transactions until all expected
+ * events arrive or the timeout expires. Emits COMPLETE transactions when all events are received
+ * and INCOMPLETE transactions after the timeout. Drops messages belonging to already emitted
+ * transactions.
+ */
 class TransactionAggregator extends ContextualProcessor<String, JsonNode, String, AggregatedTransaction> {
 
     private static final Logger LOG = LoggerFactory.getLogger(TransactionAggregator.class);
     private static final String CLOCK_KEY = "clock-key";
+    private final Duration timeout;
+    private final Duration punctuationInterval;
     private KeyValueStore<String, OpenTransaction> openTransactions;
     private KeyValueStore<String, Long> timeoutClock;
     private WindowStore<String, AggregatedTransactionStatus> emittedTransactions;
-    private final Duration timeout;
-    private final Duration punctuationInterval;
 
     TransactionAggregator(Duration timeout, Duration punctuationInterval) {
         this.timeout = timeout;
@@ -54,12 +60,15 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
         String status = value.path("status").asText();
         long tsMs = extractTsMs(value);
 
+        // BEGIN carries nothing the aggregator needs. Opening a state on it would leave, if no event
+        // followed, an empty transaction that the timeout would emit as INCOMPLETE.
         if ("BEGIN".equals(status)) {
             return;
         }
 
+        // Checks whether the transaction was already emitted. The lookup uses the message's commit ts_ms,
+        // the instant the marker was written with: every message of a Postgres transaction carries it.
         AggregatedTransactionStatus marker = emittedTransactions.fetch(txId, tsMs);
-
         if (marker != null) {
             LOG.info("Dropping a message of transaction {}, already emitted as {}", txId, marker);
             return;
@@ -81,6 +90,7 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
 
         if (isComplete(updated)) {
             openTransactions.delete(txId);
+            // A transaction with no captured change (END with event_count 0) closes with no output and no marker.
             if (!updated.events().isEmpty()) {
                 emit(txId, updated, AggregatedTransactionStatus.COMPLETE);
             }
@@ -142,7 +152,8 @@ class TransactionAggregator extends ContextualProcessor<String, JsonNode, String
                 && transaction.events().size() == transaction.expectedEventCount();
     }
 
-    private static AggregatedTransaction toAggregatedTransaction(OpenTransaction transaction, AggregatedTransactionStatus status) {
+    private static AggregatedTransaction toAggregatedTransaction(OpenTransaction transaction,
+                                                                 AggregatedTransactionStatus status) {
         List<AggregatedEvent> orderedEvents = new ArrayList<>(new TreeMap<>(transaction.events()).values());
 
         return new AggregatedTransaction(status,

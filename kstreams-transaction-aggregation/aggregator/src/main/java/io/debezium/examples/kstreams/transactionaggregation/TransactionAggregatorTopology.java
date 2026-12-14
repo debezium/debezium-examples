@@ -31,9 +31,16 @@ public class TransactionAggregatorTopology {
     private final Duration markerRetention;
     private final Duration punctuationInterval;
 
-    public TransactionAggregatorTopology(Pattern inputPattern, String outputTopic, Duration timeout, Duration markerRetention, Duration punctuationInterval) {
+    public TransactionAggregatorTopology(Pattern inputPattern,
+                                         String outputTopic,
+                                         Duration timeout,
+                                         Duration markerRetention,
+                                         Duration punctuationInterval) {
         if (markerRetention.compareTo(timeout) <= 0) {
-            throw new IllegalArgumentException("Marker retention " + markerRetention + " must be greater than the timeout " + timeout);
+            throw new IllegalArgumentException("Marker retention "
+                    + markerRetention
+                    + " must be greater than the timeout "
+                    + timeout);
         }
 
         this.inputPattern = inputPattern;
@@ -56,7 +63,8 @@ public class TransactionAggregatorTopology {
         Serde<OpenTransaction> openTransactionSerde = DebeziumSerdes.payloadJson(OpenTransaction.class);
         openTransactionSerde.configure(Collections.emptyMap(), false);
 
-        Serde<AggregatedTransactionStatus> aggregatedTransactionStatusSerde = DebeziumSerdes.payloadJson(AggregatedTransactionStatus.class);
+        Serde<AggregatedTransactionStatus> aggregatedTransactionStatusSerde = DebeziumSerdes.payloadJson(
+                AggregatedTransactionStatus.class);
         aggregatedTransactionStatusSerde.configure(Collections.emptyMap(), false);
 
         Serde<AggregatedTransaction> outputValueSerde = DebeziumSerdes.payloadJson(AggregatedTransaction.class);
@@ -74,14 +82,15 @@ public class TransactionAggregatorTopology {
         // arriving after the emission (for example, replayed by the connector) are dropped. A marker
         // expires once the store has seen a commit more than the marker retention newer than its own;
         // the 1 ms window only holds that instant.
-        StoreBuilder<WindowStore<String, AggregatedTransactionStatus>> emittedTransactionsStoreBuilder = Stores.windowStoreBuilder(
-                Stores.persistentWindowStore(
-                        EMITTED_TRANSACTIONS_STORE_NAME,
-                        markerRetention,
-                        Duration.ofMillis(1),
-                        false),
-                txIdSerde,
-                aggregatedTransactionStatusSerde);
+        StoreBuilder<WindowStore<String, AggregatedTransactionStatus>> emittedTransactionsStoreBuilder =
+                Stores.windowStoreBuilder(
+                        Stores.persistentWindowStore(
+                                EMITTED_TRANSACTIONS_STORE_NAME,
+                                markerRetention,
+                                Duration.ofMillis(1),
+                                false),
+                        txIdSerde,
+                        aggregatedTransactionStatusSerde);
 
         builder.addStateStore(emittedTransactionsStoreBuilder);
 

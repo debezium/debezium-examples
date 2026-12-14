@@ -471,7 +471,7 @@ class TransactionAggregatorTopologyTest {
 
         assertEquals(0, aggregatedOutput.getQueueSize());
         // Simulates the aggregator being down for 60 minutes.
-        // Kafka Streams fires a single punctuation after the gap, applying
+        // Kafka Streams fires a single punctuation after the gap; applying
         // advanceByPunctuations(60) would expire the transaction.
         driver.advanceWallClockTime(Duration.ofHours(1));
 
@@ -495,7 +495,7 @@ class TransactionAggregatorTopologyTest {
         ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "04-orders-insert.json"));
         transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_796_DIR + "05-end.json"));
 
-        // Transaction 795 committed 38 days later than transaction 796, so more than retention time.
+        // Transaction 795 committed 38 days later than transaction 796, so more than the marker retention.
         transactionInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "01-begin.json"));
         customersInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "02-customers-update.json"));
         ordersInput.pipeInput(readFixtureFromResource(TRANSACTION_795_DIR + "03-orders-insert.json"));
@@ -540,20 +540,20 @@ class TransactionAggregatorTopologyTest {
         // Only one transaction is closed: 795 (status COMPLETE), 796 missing one event.
         assertEquals(1, aggregatedOutput.getQueueSize());
 
-        // Transaction 795.
+        // Reads transaction 795.
         TestRecord<String, String> record = aggregatedOutput.readRecord();
         JsonNode value = new ObjectMapper().readTree(record.value());
 
         assertEquals("795", record.key());
         assertEquals("COMPLETE", value.path("status").asText());
 
-        // Advance punctuation till timeout, transaction is closed as INCOMPLETE.
+        // Advances the clock past the timeout; transaction 796 is emitted as INCOMPLETE.
         advanceByPunctuations(5);
         assertEquals(0, aggregatedOutput.getQueueSize());
         advanceByPunctuations(1);
         assertEquals(1, aggregatedOutput.getQueueSize());
 
-        // Transaction 796.
+        // Reads transaction 796.
         record = aggregatedOutput.readRecord();
         value = new ObjectMapper().readTree(record.value());
         assertEquals("796", record.key());
