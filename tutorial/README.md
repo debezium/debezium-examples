@@ -21,6 +21,7 @@ This demo automatically deploys the topology of services as defined in the [Debe
   * [Using externalized secrets](#using-externalized-secrets)
   * [Running without ZooKeeper](#running-without-zookeeper)
   * [Debugging](#debugging)
+  * [Message output variants](#message-output-variants)
 
 ## Using MySQL
 
@@ -31,7 +32,7 @@ docker-compose --env-file ../.env -f docker-compose-mysql.yaml up
 # Start MySQL connector
 curl -i -X POST -H "Accept:application/json" -H  "Content-Type:application/json" http://localhost:8083/connectors/ -d @register-mysql.json
 
-# Consume messages from a Debezium topic
+# Consume messages from a Debezium topic (prints only the payload of each message, see "Message output variants" below)
 docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
     bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -t dbserver1.inventory.customers | jq .payload"
 
@@ -41,6 +42,9 @@ docker-compose -f docker-compose-mysql.yaml exec mysql bash -c 'mysql -u $MYSQL_
 # Shut down the cluster
 docker-compose --env-file ../.env -f docker-compose-mysql.yaml down
 ```
+
+The consumer prints only the `payload` part of each message.
+See [Message output variants](#message-output-variants) to also print the message schema, the message key, or just the `op`, `before` and `after` fields.
 
 ### Using MySQL and the Avro message format
 
@@ -101,12 +105,9 @@ docker-compose --env-file ../.env -f docker-compose-postgres.yaml up
 # Start Postgres connector
 curl -i -X POST -H "Accept:application/json" -H  "Content-Type:application/json" http://localhost:8083/connectors/ -d @register-postgres.json
 
-# Consume messages from a Debezium topic
-docker-compose -f docker-compose-postgres.yaml exec kafka /kafka/bin/kafka-console-consumer.sh \
-    --bootstrap-server kafka:9092 \
-    --from-beginning \
-    --property print.key=true \
-    --topic dbserver1.inventory.customers
+# Consume messages from a Debezium topic (prints only the payload of each message, see "Message output variants" below)
+docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
+    bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -t dbserver1.inventory.customers | jq .payload"
 
 # Modify records in the database via Postgres client
 docker-compose -f docker-compose-postgres.yaml exec postgres env PGOPTIONS="--search_path=inventory" bash -c 'psql -U $POSTGRES_USER postgres'
@@ -124,12 +125,9 @@ docker-compose --env-file ../.env -f docker-compose-mongodb.yaml up
 # Start MongoDB connector
 curl -i -X POST -H "Accept:application/json" -H  "Content-Type:application/json" http://localhost:8083/connectors/ -d @register-mongodb.json
 
-# Consume messages from a Debezium topic
-docker-compose -f docker-compose-mongodb.yaml exec kafka /kafka/bin/kafka-console-consumer.sh \
-    --bootstrap-server kafka:9092 \
-    --from-beginning \
-    --property print.key=true \
-    --topic dbserver1.inventory.customers
+# Consume messages from a Debezium topic (prints only the payload of each message, see "Message output variants" below)
+docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
+    bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -t dbserver1.inventory.customers | jq .payload"
 
 # Modify records in the database via MongoDB client
 docker-compose -f docker-compose-mongodb.yaml exec mongodb bash -c 'mongosh -u $MONGODB_USER -p $MONGODB_PASSWORD --authenticationDatabase admin inventory'
@@ -171,12 +169,9 @@ curl -i -X POST -H "Accept:application/json" -H  "Content-Type:application/json"
 # Create a test change record
 echo "INSERT INTO customers VALUES (NULL, 'John', 'Doe', 'john.doe@example.com');" | docker exec -i dbz_oracle sqlplus debezium/dbz@//localhost:1521/ORCLPDB1
 
-# Consume messages from a Debezium topic
-docker-compose -f docker-compose-oracle.yaml exec kafka /kafka/bin/kafka-console-consumer.sh \
-    --bootstrap-server kafka:9092 \
-    --from-beginning \
-    --property print.key=true \
-    --topic server1.DEBEZIUM.CUSTOMERS
+# Consume messages from a Debezium topic (prints only the payload of each message, see "Message output variants" below)
+docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
+    bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -t server1.DEBEZIUM.CUSTOMERS | jq .payload"
 
 # Modify other records in the database via Oracle client
 docker exec -i dbz_oracle sqlplus debezium/dbz@//localhost:1521/ORCLPDB1
@@ -197,12 +192,9 @@ cat debezium-sqlserver-init/inventory.sql | docker-compose -f docker-compose-sql
 # Start SQL Server connector
 curl -i -X POST -H "Accept:application/json" -H  "Content-Type:application/json" http://localhost:8083/connectors/ -d @register-sqlserver.json
 
-# Consume messages from a Debezium topic
-docker-compose -f docker-compose-sqlserver.yaml exec kafka /kafka/bin/kafka-console-consumer.sh \
-    --bootstrap-server kafka:9092 \
-    --from-beginning \
-    --property print.key=true \
-    --topic server1.testDB.dbo.customers
+# Consume messages from a Debezium topic (prints only the payload of each message, see "Message output variants" below)
+docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
+    bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -t server1.testDB.dbo.customers | jq .payload"
 
 # Modify records in the database via SQL Server client (do not forget to add `GO` command to execute the statement)
 docker-compose -f docker-compose-sqlserver.yaml exec sqlserver bash -c '/opt/mssql-tools18/bin/sqlcmd -U sa -P $SA_PASSWORD -C -N o -d testDB'
@@ -220,12 +212,9 @@ docker-compose --env-file ../.env -f docker-compose-db2.yaml up --build
 # Start DB2 connector
 curl -i -X POST -H "Accept:application/json" -H  "Content-Type:application/json" http://localhost:8083/connectors/ -d @register-db2.json
 
-# Consume messages from a Debezium topic
-docker-compose -f docker-compose-db2.yaml exec kafka /kafka/bin/kafka-console-consumer.sh \
-    --bootstrap-server kafka:9092 \
-    --from-beginning \
-    --property print.key=true \
-    --topic db2server.DB2INST1.CUSTOMERS
+# Consume messages from a Debezium topic (prints only the payload of each message, see "Message output variants" below)
+docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
+    bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -t db2server.DB2INST1.CUSTOMERS | jq .payload"
 
 # Modify records in the database via DB2 client
 docker-compose -f docker-compose-db2.yaml exec db2server bash -c 'su - db2inst1'
@@ -241,12 +230,9 @@ docker-compose --env-file ../.env -f docker-compose-db2.yaml down
 # Start the topology as defined in https://debezium.io/documentation/reference/stable/tutorial.html
 docker-compose --env-file ../.env -f docker-compose-cassandra.yaml up --build
 
-# Consume messages from a Debezium topic
-docker-compose -f docker-compose-cassandra.yaml exec kafka /kafka/bin/kafka-console-consumer.sh \
-    --bootstrap-server kafka:9092 \
-    --from-beginning \
-    --property print.key=true \
-    --topic test_prefix.testdb.customers
+# Consume messages from a Debezium topic (prints only the payload of each message, see "Message output variants" below)
+docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
+    bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -t test_prefix.testdb.customers | jq .payload"
 
 # Modify records in the database via Cassandra client (note the TX logs will only be flushed out,
 and thus be picked up by the connector, after accumulating 1 MB of changes)
@@ -270,12 +256,9 @@ docker-compose --env-file ../.env -f docker-compose-vitess.yaml up --build
 # Start Vitess connector
 curl -i -X POST -H "Accept:application/json" -H  "Content-Type:application/json" http://localhost:8083/connectors/ -d @register-vitess.json
 
-# Consume messages from a Debezium topic
-docker-compose -f docker-compose-vitess.yaml exec kafka /kafka/bin/kafka-console-consumer.sh \
-    --bootstrap-server kafka:9092 \
-    --from-beginning \
-    --property print.key=true \
-    --topic dbserver1.inventory.products
+# Consume messages from a Debezium topic (prints only the payload of each message, see "Message output variants" below)
+docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
+    bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -t dbserver1.inventory.products | jq .payload"
 
 # Modify records in the database via MySQL client
 docker-compose -f docker-compose-vitess.yaml exec vitess bash -c 'mysql -h 127.0.0.1 -P 15306 inventory'
@@ -326,13 +309,9 @@ docker-compose --env-file ../.env -f docker-compose-timescaledb.yaml up --build
 # Start Postgres connector TimescaleDB transformation
 curl -i -X POST -H "Accept:application/json" -H  "Content-Type:application/json" http://localhost:8083/connectors/ -d @register-timescaledb.json
 
-# Consume messages from a Debezium topic
-docker-compose -f docker-compose-timescaledb.yaml exec kafka /kafka/bin/kafka-console-consumer.sh \
-    --bootstrap-server kafka:9092 \
-    --from-beginning \
-    --property print.key=true \
-    --property print.headers=true \
-    --topic timescaledb.public.conditions
+# Consume messages from a Debezium topic (prints only the payload of each message, see "Message output variants" below)
+docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
+    bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -t timescaledb.public.conditions | jq .payload"
 
 # Modify records in the database via Postgres client
 docker-compose -f docker-compose-timescaledb.yaml exec timescaledb env PGOPTIONS="--search_path=public" bash -c 'psql -U $POSTGRES_USER postgres'
@@ -352,12 +331,9 @@ docker-compose --env-file ../.env -f docker-compose-ifx.yaml up --build
 # Start Informix connector
 curl -i -X POST -H "Accept:application/json" -H  "Content-Type:application/json" http://localhost:8083/connectors/ -d @register-ifx.json
 
-# Consume messages from a Debezium topic
-docker-compose -f docker-compose-ifx.yaml exec kafka /kafka/bin/kafka-console-consumer.sh \
-    --bootstrap-server kafka:9092 \
-    --from-beginning \
-    --property print.key=true \
-    --topic ifxserver.informix.customers
+# Consume messages from a Debezium topic (prints only the payload of each message, see "Message output variants" below)
+docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
+    bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -t ifxserver.informix.customers | jq .payload"
 
 # Modify records in the database via dbaccess client
 docker-compose -f docker-compose-ifx.yaml exec ifxserver bash -cl 'dbaccess sysuser -'
@@ -377,12 +353,9 @@ docker-compose --env-file ../.env -f docker-compose-mariadb.yaml up
 # Start MariaDB connector
 curl -i -X POST -H "Accept:application/json" -H  "Content-Type:application/json" http://localhost:8083/connectors/ -d @register-mariadb.json
 
-# Consume messages from a Debezium topic
-docker-compose -f docker-compose-mariadb.yaml exec kafka /kafka/bin/kafka-console-consumer.sh \
-    --bootstrap-server kafka:9092 \
-    --from-beginning \
-    --property print.key=true \
-    --topic dbserver1.inventory.customers
+# Consume messages from a Debezium topic (prints only the payload of each message, see "Message output variants" below)
+docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
+    bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -t dbserver1.inventory.customers | jq .payload"
 
 # Modify records in the database via MariaDB client
 docker compose -f docker-compose-mariadb.yaml exec mariadb bash -c 'mariadb -u $MARIADB_USER -p$MARIADB_PASSWORD inventory'
@@ -407,12 +380,9 @@ cat debezium-sqlite-init/inventory.sql | docker-compose -f docker-compose-sqlite
 # Start SQLite connector
 curl -i -X POST -H "Accept:application/json" -H  "Content-Type:application/json" http://localhost:8083/connectors/ -d @register-sqlite.json
 
-# Consume messages from a Debezium topic
-docker-compose -f docker-compose-sqlite.yaml exec kafka /kafka/bin/kafka-console-consumer.sh \
-    --bootstrap-server kafka:9092 \
-    --from-beginning \
-    --property print.key=true \
-    --topic dbserver1.customers
+# Consume messages from a Debezium topic (prints only the payload of each message, see "Message output variants" below)
+docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
+    bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -t dbserver1.customers | jq .payload"
 
 # Modify records in the database via SQLite client
 docker-compose -f docker-compose-sqlite.yaml exec connect sqlite3 /data/inventory.db
@@ -480,3 +450,30 @@ Also expose the debugging port 5005 under `ports`:
     - 5005:5005
 
 You can then establish a remote debugging session from your IDE on localhost:5005.
+
+## Message output variants
+
+The tutorials above consume messages with `kafkacat` and `jq` from the `quay.io/debezium/tooling` image and print only the `payload` of each message.
+The commands below use the MySQL topic `dbserver1.inventory.customers`; replace the topic name to consume messages of another topic.
+The `--network` option assumes the topology was started from the `tutorial` directory, as Compose names the network after the directory.
+
+Print the complete message including its schema:
+
+```shell
+docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
+    bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -t dbserver1.inventory.customers | jq ."
+```
+
+Print the message key followed by the message value (both payload only):
+
+```shell
+docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
+    bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -f '%k\n%s\n' -t dbserver1.inventory.customers | jq -c .payload"
+```
+
+Print only the operation type and the row state before and after the change:
+
+```shell
+docker run --rm --tty --network tutorial_default quay.io/debezium/tooling:2.0 \
+    bash -c "kafkacat -b kafka:9092 -C -o beginning -q -u -t dbserver1.inventory.customers | jq -c '.payload | {op, before, after}'"
+```
