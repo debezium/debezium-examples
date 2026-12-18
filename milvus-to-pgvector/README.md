@@ -39,10 +39,14 @@ not part of the Debezium Connect image yet, so unpack its plugin archive into `.
 where the Compose file mounts it into the Connect container:
 
 ```shell
+source ../.env
 mkdir plugins
-curl -sSL https://repo1.maven.org/maven2/io/debezium/debezium-connector-milvus/3.7.0.Beta2/debezium-connector-milvus-3.7.0.Beta2-plugin.tar.gz \
+curl -sSL https://repo1.maven.org/maven2/io/debezium/debezium-connector-milvus/${DEBEZIUM_CONNECTOR_VERSION}/debezium-connector-milvus-${DEBEZIUM_CONNECTOR_VERSION}-plugin.tar.gz \
     | tar -xz -C plugins
 ```
+
+`DEBEZIUM_CONNECTOR_VERSION` comes from the repository-wide `.env` file, so the connector plugin
+always matches the Debezium version of the other images.
 
 ### Start the topology
 
