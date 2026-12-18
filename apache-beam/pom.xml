@@ -20,6 +20,12 @@
         -->
         <version.beam>2.79.0-SNAPSHOT</version.beam>
         <version.debezium>3.5.2.Final</version.debezium>
+        <!--
+            Kafka version matching Debezium 3.5.2.Final (debezium-build-parent: 4.1.2). The parent pins
+            kafka-clients to its own newer version, which would mismatch with the Kafka Connect API
+            pulled in by Debezium 3.5.2.Final.
+        -->
+        <version.kafka>4.1.2</version.kafka>
         <version.netty>4.1.142.Final</version.netty>
     </properties>
 
