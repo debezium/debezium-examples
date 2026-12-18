@@ -11,15 +11,15 @@ steps:
   - name: Unpack the released Milvus connector plugin unless it is already there
     type: local_exec
     command: >-
-      ls plugins/debezium-connector-milvus/debezium-connector-milvus-*.jar >/dev/null 2>&1 ||
-      { mkdir -p plugins && curl -sSL
-      https://repo1.maven.org/maven2/io/debezium/debezium-connector-milvus/3.7.0.Beta2/debezium-connector-milvus-3.7.0.Beta2-plugin.tar.gz
+      ls plugins/debezium-connector-milvus/debezium-connector-milvus-${DEBEZIUM_CONNECTOR_VERSION}.jar >/dev/null 2>&1 ||
+      { rm -rf plugins/debezium-connector-milvus && mkdir -p plugins && curl -sSL
+      https://repo1.maven.org/maven2/io/debezium/debezium-connector-milvus/${DEBEZIUM_CONNECTOR_VERSION}/debezium-connector-milvus-${DEBEZIUM_CONNECTOR_VERSION}-plugin.tar.gz
       | tar -xz -C plugins; }
 
   - name: Check that the Milvus connector plugin is present
     type: local_exec
-    command: ls plugins/debezium-connector-milvus/debezium-connector-milvus-*.jar
-    expected_content: "debezium-connector-milvus-3.7.0.Beta2.jar"
+    command: ls plugins/debezium-connector-milvus/debezium-connector-milvus-${DEBEZIUM_CONNECTOR_VERSION}.jar
+    expected_content: "debezium-connector-milvus-"
 
   - name: Ensure clean state before starting
     type: docker_compose_down
