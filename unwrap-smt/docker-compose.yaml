@@ -19,7 +19,7 @@ services:
     environment:
      - MYSQL_ROOT_PASSWORD=debezium
      - MYSQL_USER=mysqluser
-     - MYSQL_PASSWORD=mysqlpw 
+     - MYSQL_PASSWORD=mysqlpw
 
   postgres:
     image: quay.io/debezium/postgres:9.6
@@ -39,6 +39,7 @@ services:
      - transport.host=127.0.0.1
      - xpack.security.enabled=false
      - discovery.type=single-node
+     - ES_JAVA_OPTS=-Xms256m -Xmx512m
 
   connect:
     image: debezium/connect-jdbc-es:${DEBEZIUM_VERSION}
@@ -60,3 +61,4 @@ services:
      - CONFIG_STORAGE_TOPIC=my_connect_configs
      - OFFSET_STORAGE_TOPIC=my_connect_offsets
      - STATUS_STORAGE_TOPIC=my_source_connect_statuses
+     - OFFSET_FLUSH_INTERVAL_MS=5000

@@ -29,7 +29,7 @@ steps:
   - name: Wait for Elasticsearch http api to be ready
     type: http_wait
     url: http://localhost:9200
-    timeout_seconds: 60
+    timeout_seconds: 120
     interval_seconds: 5
 
   - name: Register MySQL source connector
