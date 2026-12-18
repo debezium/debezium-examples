@@ -27,8 +27,8 @@
 
         <mysql.init.timeout>30000</mysql.init.timeout>
 
-        <!-- Align kafka-clients with debezium-embedded 3.7.1.Final's connect-runtime (4.3.1) -->
-        <version.kafka>4.3.1</version.kafka>
+        <!-- Align kafka-clients with debezium-embedded 3.8.0.Final's connect-runtime (4.4.0) -->
+        <version.kafka>4.4.0</version.kafka>
         <version.kinesis.client>1.15.3</version.kinesis.client>
         <version.plugin.docker>0.31.0</version.plugin.docker>
     </properties>

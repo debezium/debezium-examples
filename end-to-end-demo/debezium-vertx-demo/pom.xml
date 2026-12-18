@@ -19,7 +19,7 @@
     <version.slf4j>2.0.17</version.slf4j>
     <version.log4j2>2.25.5</version.log4j2>
     <version.jackson>2.23.1</version.jackson>
-    <version.kafka>4.3.1</version.kafka>
+    <version.kafka>4.4.0</version.kafka>
 
     <maven.compiler.release>17</maven.compiler.release>
 

@@ -56,6 +56,12 @@
 			<artifactId>hibernate-core</artifactId>
 		</dependency>
 
+		<!-- Hibernate ORM 7.4 (Debezium BOM 3.8) no longer brings byte-buddy transitively. -->
+		<dependency>
+			<groupId>net.bytebuddy</groupId>
+			<artifactId>byte-buddy</artifactId>
+		</dependency>
+
 		<dependency>
 			<groupId>com.mysql</groupId>
 			<artifactId>mysql-connector-j</artifactId>
