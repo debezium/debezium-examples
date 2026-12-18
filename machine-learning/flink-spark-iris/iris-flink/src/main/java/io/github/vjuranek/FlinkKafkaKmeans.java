@@ -1,6 +1,7 @@
 package io.github.vjuranek;
 
 import java.util.Arrays;
+import java.util.regex.Pattern;
 
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.functions.MapFunction;
@@ -35,7 +36,8 @@ public class FlinkKafkaKmeans {
 
         KafkaSource<ObjectNode> train = KafkaSource.<ObjectNode>builder()
                 .setBootstrapServers("kafka:9092")
-                .setTopics("flink.public.iris_train")
+                .setTopicPattern(Pattern.compile("flink\\.public\\.iris_train"))
+                .setProperty("partition.discovery.interval.ms", "1000")
                 .setClientIdPrefix("train")
                 .setGroupId("dbz")
                 .setStartingOffsets(OffsetsInitializer.earliest())
@@ -45,7 +47,8 @@ public class FlinkKafkaKmeans {
 
         KafkaSource<ObjectNode> test = KafkaSource.<ObjectNode>builder()
                 .setBootstrapServers("kafka:9092")
-                .setTopics("flink.public.iris_test")
+                .setTopicPattern(Pattern.compile("flink\\.public\\.iris_test"))
+                .setProperty("partition.discovery.interval.ms", "1000")
                 .setClientIdPrefix("test")
                 .setGroupId("dbz")
                 .setStartingOffsets(OffsetsInitializer.earliest())

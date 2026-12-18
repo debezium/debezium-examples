@@ -14,6 +14,8 @@ This example:
 5. Prints the expanded before/after structures
 """
 
+import threading
+import time
 from pathlib import Path
 from testcontainers.postgres import PostgresContainer
 
@@ -186,9 +188,13 @@ def main():
         # Create engine in Connect mode (not JSON mode!)
         print("\nInitializing DebeziumEngine (format=\"connect\")...")
         engine = DebeziumEngine(properties=props, handler=handler, format="connect")
-        # The handler runs on the engine thread, so it stops the engine by
-        # interrupting that thread through the engine's consumer.
-        handler.stop_engine = lambda: engine.consumer.interrupt()
+        # Interrupting the engine thread from inside the handler makes the
+        # final offset commit (markBatchFinished) fail with InterruptedException
+        # on Debezium 3.8+. Instead, close the engine from a separate thread
+        # once the handler has returned and the batch has been committed.
+        handler.stop_engine = lambda: threading.Thread(
+            target=lambda: (time.sleep(2), engine.close()), daemon=True
+        ).start()
 
         print("Starting engine... (will process snapshot and stop after a few events)\n")
 
