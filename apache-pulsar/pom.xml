@@ -13,8 +13,8 @@
     <artifactId>apache-pulsar</artifactId>
     <properties>
         <version.pulsar>4.2.1</version.pulsar>
-        <!-- Match Debezium 3.7.x connect-runtime (4.3.1); root POM currently pins 4.1.2 -->
-        <version.kafka>4.3.1</version.kafka>
+        <!-- Match Debezium 3.8.x connect-runtime (4.4.0) -->
+        <version.kafka>4.4.0</version.kafka>
         <!-- Debezium 3.7.x and Pulsar 4.2.x use SLF4J 2.x API (ServiceLoader); root POM pins 1.7.36 -->
         <version.slf4j>2.0.12</version.slf4j>
     </properties>
