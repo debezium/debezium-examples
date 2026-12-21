@@ -1,0 +1,122 @@
+{
+  "realm": "debezium",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "accessTokenLifespan": 1800,
+  "ssoSessionIdleTimeout": 7200,
+  "ssoSessionMaxLifespan": 36000,
+
+  "roles": {
+    "realm": [
+      { "name": "dmp-admin", "description": "Every permission in the catalogue." },
+      { "name": "dmp-editor", "description": "All reads plus writes, short of vaults and alert channels." },
+      { "name": "dmp-operator", "description": "Day-two ops: restart, snapshot, logs. No config changes, no vault." },
+      { "name": "dmp-viewer", "description": "Observe only. Every :read except vault:read." }
+    ]
+  },
+
+  "clients": [
+    {
+      "clientId": "conductor",
+      "name": "Debezium Platform Conductor (resource server)",
+      "description": "Exists so tokens can carry aud=conductor. Mints nothing itself; every flow is off.",
+      "enabled": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "stage",
+      "name": "Debezium Platform Stage (browser)",
+      "description": "Public Authorization Code + PKCE client used by the UI.",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["https://platform.debezium.io/callback"],
+      "webOrigins": ["https://platform.debezium.io"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://platform.debezium.io"
+      },
+      "protocolMappers": [
+        {
+          "name": "conductor-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "conductor",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+
+  "users": [
+    {
+      "username": "dbz-admin",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "dbz-admin@example.com",
+      "firstName": "Dbz",
+      "lastName": "Admin",
+      "requiredActions": [],
+      "credentials": [{ "type": "password", "value": "dbz-admin", "temporary": false }],
+      "realmRoles": ["dmp-admin"]
+    },
+    {
+      "username": "dbz-editor",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "dbz-editor@example.com",
+      "firstName": "Dbz",
+      "lastName": "Editor",
+      "requiredActions": [],
+      "credentials": [{ "type": "password", "value": "dbz-editor", "temporary": false }],
+      "realmRoles": ["dmp-editor"]
+    },
+    {
+      "username": "dbz-operator",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "dbz-operator@example.com",
+      "firstName": "Dbz",
+      "lastName": "Operator",
+      "requiredActions": [],
+      "credentials": [{ "type": "password", "value": "dbz-operator", "temporary": false }],
+      "realmRoles": ["dmp-operator"]
+    },
+    {
+      "username": "dbz-viewer",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "dbz-viewer@example.com",
+      "firstName": "Dbz",
+      "lastName": "Viewer",
+      "requiredActions": [],
+      "credentials": [{ "type": "password", "value": "dbz-viewer", "temporary": false }],
+      "realmRoles": ["dmp-viewer"]
+    },
+    {
+      "username": "dbz-norole",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "dbz-norole@example.com",
+      "firstName": "Dbz",
+      "lastName": "NoRole",
+      "requiredActions": [],
+      "credentials": [{ "type": "password", "value": "dbz-norole", "temporary": false }],
+      "realmRoles": []
+    }
+  ]
+}

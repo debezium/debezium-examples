@@ -1,0 +1,60 @@
+domain:
+  name: platform.debezium.io
+database:
+  enabled: true
+ingress:
+  className: nginx
+  # Turning this on also flips the scheme the chart derives for CONDUCTOR_URL
+  # and the conductor's CORS origin to https, so the UI and API agree.
+  # TLS is what makes the browser treat the origin as a secure context, which
+  # the PKCE login flow requires. See "Why HTTPS is mandatory" in the README.
+  tls:
+    enabled: true
+    secretName: platform-tls
+
+conductor:
+  image: quay.io/debezium/platform-conductor:nightly
+
+  # The conductor validates tokens against the issuer's JWKS over HTTPS, so it
+  # must trust the certificate authority that signed Keycloak's certificate.
+  # mkcert's root CA is not in the container's trust store, so mount it.
+  extraVolumes:
+    - name: oidc-ca
+      secret:
+        secretName: keycloak-ca
+  extraVolumeMounts:
+    - name: oidc-ca
+      mountPath: /etc/conductor/oidc-ca
+      readOnly: true
+
+  security:
+    # The single IAM switch. Governs quarkus.oidc.tenant-enabled (derived inside
+    # the conductor, never set directly) and all @PermissionsAllowed enforcement.
+    enabled: true
+    # Left empty, so the shipped bundles apply: dmp-admin / dmp-editor /
+    # dmp-operator / dmp-viewer. Those are exactly the realm roles created by
+    # keycloak/debezium-realm.json.
+    roleMappings: []
+  oidc:
+    authServerUrl: https://keycloak/realms/debezium
+    clientId: conductor
+    # Required. Without it Quarkus skips audience validation entirely, and a
+    # token minted for any other client in the same realm would be accepted.
+    audience: conductor
+
+stage:
+  image: quay.io/debezium/platform-stage:nightly
+  oidc:
+    issuer: https://keycloak/realms/debezium
+    # The public PKCE browser client, NOT the conductor resource-server client.
+    clientId: stage
+
+# Rendered onto the conductor pod. This is the truststore the IAM documentation
+# refers to with "if the identity provider uses a private CA, configure a
+# truststore for the conductor" -- Quarkus' TLS registry, pointed at the PEM
+# mounted above and selected by name for the OIDC client.
+env:
+  - name: QUARKUS_TLS_KEYCLOAK_TRUST_STORE_PEM_CERTS
+    value: /etc/conductor/oidc-ca/ca.pem
+  - name: QUARKUS_OIDC_TLS_TLS_CONFIGURATION_NAME
+    value: keycloak
