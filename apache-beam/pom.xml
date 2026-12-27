@@ -14,11 +14,7 @@
     <artifactId>apache-beam</artifactId>
 
     <properties>
-        <!--
-            Snapshot version on purpose: the latest release, 2.77.0, doesn't pass all of
-            Debezium's metadata through to the pipeline.
-        -->
-        <version.beam>2.79.0-SNAPSHOT</version.beam>
+        <version.beam>2.79.0</version.beam>
         <version.debezium>3.5.2.Final</version.debezium>
         <!--
             Kafka version matching Debezium 3.5.2.Final (debezium-build-parent: 4.1.2). The parent pins
@@ -79,7 +75,7 @@
 
     <dependencies>
         <!--
-            Pinned to 3.5.2.Final to match the Debezium version Apache Beam 2.76.0 is built against
+            Pinned to 3.5.2.Final to match the Debezium version Apache Beam 2.79.0 is built against
             (beam-sdks-java-io-debezium depends on debezium-core 3.5.2.Final).
             See https://repo1.maven.org/maven2/org/apache/beam/beam-sdks-java-io-debezium/2.76.0/beam-sdks-java-io-debezium-2.76.0.pom
         -->
@@ -120,19 +116,5 @@
             <scope>runtime</scope>
         </dependency>
     </dependencies>
-
-    <!-- Beam snapshot builds aren't on Maven Central -->
-    <repositories>
-        <repository>
-            <id>apache.snapshots</id>
-            <url>https://repository.apache.org/content/repositories/snapshots/</url>
-            <releases>
-                <enabled>false</enabled>
-            </releases>
-            <snapshots>
-                <enabled>true</enabled>
-            </snapshots>
-        </repository>
-    </repositories>
 
 </project>

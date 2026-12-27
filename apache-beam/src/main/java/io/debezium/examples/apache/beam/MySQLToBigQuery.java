@@ -59,7 +59,6 @@ public class MySQLToBigQuery {
                 .withConnectionProperty("snapshot.locking.mode", "none")
                 .withConnectionProperty("tombstones.on.delete", "false")
             )
-            .withFormatFunction(new SourceRecordJson.SourceRecordJsonMapper())
             .withCoder(StringUtf8Coder.of())
         )
 
