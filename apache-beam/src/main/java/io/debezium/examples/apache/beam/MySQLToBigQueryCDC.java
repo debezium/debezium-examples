@@ -72,7 +72,6 @@ public class MySQLToBigQueryCDC {
                 .withConnectionProperty("snapshot.locking.mode", "none")
                 .withConnectionProperty("tombstones.on.delete", "false")
             )
-            .withFormatFunction(new SourceRecordJson.SourceRecordJsonMapper())
             .withFullMetadata(true)
             .withCoder(StringUtf8Coder.of()))
 
