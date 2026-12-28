@@ -1,0 +1,129 @@
+# Keycloak for the IAM example.
+#
+# Serves HTTPS directly on 8443 with the same mkcert certificate the ingress
+# uses, so the issuer https://keycloak/realms/debezium is reachable over TLS
+# from both directions:
+#
+#   browser        -> /etc/hosts "127.0.0.1 keycloak" -> minikube tunnel :443
+#                     -> ingress (re-encrypts to the pod) -> this Service
+#   conductor pod  -> CoreDNS resolves the bare label "keycloak" -> this
+#                     Service :443 -> pod :8443, directly
+#
+# Both produce the identical iss claim, which is what the conductor compares
+# byte-for-byte. A dotted name such as keycloak.example.com would NOT work:
+# CoreDNS would forward it upstream and the conductor could never reach it.
+#
+# start-dev keeps state in an in-memory database, so the realm is rebuilt from
+# the mounted import on every pod start. Admin console edits are LOST on
+# restart -- change debezium-realm.json and re-apply instead.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  labels:
+    app: keycloak
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: keycloak
+  template:
+    metadata:
+      labels:
+        app: keycloak
+    spec:
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.8.2
+          args: ["start-dev", "--import-realm"]
+          env:
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              value: admin
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              value: admin
+            # Pins the issuer. Without it Keycloak derives iss from the Host
+            # header, so a pod-internal call would mint a different issuer
+            # than the browser sees and every token would be rejected.
+            - name: KC_HOSTNAME
+              value: https://keycloak
+            - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
+              value: "false"
+            - name: KC_HTTPS_CERTIFICATE_FILE
+              value: /etc/keycloak/tls/tls.crt
+            - name: KC_HTTPS_CERTIFICATE_KEY_FILE
+              value: /etc/keycloak/tls/tls.key
+            - name: KC_PROXY_HEADERS
+              value: xforwarded
+          ports:
+            - name: https
+              containerPort: 8443
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
+            - name: tls
+              mountPath: /etc/keycloak/tls
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /realms/debezium
+              port: https
+              scheme: HTTPS
+            initialDelaySeconds: 20
+            periodSeconds: 5
+            failureThreshold: 30
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: realm
+          configMap:
+            name: keycloak-realm
+        - name: tls
+          secret:
+            secretName: keycloak-tls
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  labels:
+    app: keycloak
+spec:
+  selector:
+    app: keycloak
+  ports:
+    - name: https
+      port: 443
+      targetPort: https
+---
+# Only the browser needs this; the conductor reaches the Service directly.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: keycloak-ingress
+  annotations:
+    # Keycloak speaks TLS itself, so nginx must re-encrypt rather than send
+    # plaintext to the backend.
+    nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - keycloak
+      secretName: keycloak-tls
+  rules:
+    - host: keycloak
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: keycloak
+                port:
+                  number: 443
