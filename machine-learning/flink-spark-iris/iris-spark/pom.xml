@@ -20,7 +20,7 @@
         <!-- Spark 4.x is the first release line that runs on Java 21 -->
         <version.spark>4.2.0</version.spark>
         <!-- The Kafka client version Spark 4.2.0 is built with -->
-        <version.spark.kafka-clients>3.9.2</version.spark.kafka-clients>
+        <version.spark.kafka-clients>4.2.2</version.spark.kafka-clients>
         <version.maven.assembly>3.7.1</version.maven.assembly>
         <version.maven.jar>3.4.1</version.maven.jar>
         <app.main.class>io.github.vjuranek.SparkKafkaStreamingKmeans</app.main.class>
